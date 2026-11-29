@@ -722,14 +722,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                if (_usaCuentaLocal) ...[
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
                   const SizedBox(height: 11),
                   SizedBox(
                     height: 51,
                     child: FilledButton.icon(
-                      onPressed: _loading ? null : _loginServidor,
-                      icon: const Icon(Icons.cloud_outlined),
-                      label: const Text('Cuenta con PHP/MySQL (opcional)'),
+                      onPressed: _loading
+                          ? null
+                          : (_usaCuentaLocal
+                              ? _loginServidor
+                              : () => _openClienteLocal()),
+                      icon: Icon(_usaCuentaLocal
+                          ? Icons.cloud_outlined
+                          : Icons.offline_bolt_outlined),
+                      label: Text(_usaCuentaLocal
+                          ? 'Conectar cuenta a MySQL'
+                          : 'Entrar sin conexión · SQLite'),
                     ),
                   ),
                 ],
