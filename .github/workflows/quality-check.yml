@@ -22,6 +22,8 @@ jobs:
           php-version: '8.2'
       - name: PHP lint
         run: find PHP/dorada_api PHP/tests -type f -name "*.php" -print0 | xargs -0 -n1 php -l
+      - name: Estructura y contratos de 11 etapas
+        run: python3 PHP/tests/verificar_etapas_11.py
       - name: Dashboard 150 structural validation
         run: php PHP/tests/VALIDAR_DASHBOARD_150.php
       - name: Revisar metadatos y resguardo de archivos sensibles
