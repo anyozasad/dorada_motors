@@ -40,8 +40,12 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  // Si el usuario ya configuró la API, el registro y la autenticación
+  // normales utilizan PHP/MySQL. Solo se usa SQLite sin servidor configurado.
   bool get _usaCuentaLocal =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      ApiService.requiereConfigurarServidorEnAndroid;
 
   Future<void> _login() async {
     if (_usaCuentaLocal) {
@@ -254,8 +258,11 @@ class _LoginScreenState extends State<LoginScreen> {
       await ApiService.obtenerProductos();
       await LocalStore.saveApiBaseUrl(normalizada);
       if (!mounted) return;
+      setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Conexión con PHP/MySQL comprobada y guardada.')),
+        const SnackBar(content: Text(
+          'Servidor conectado. Ahora las cuentas se registran en MySQL.',
+        )),
       );
     } catch (e) {
       ApiService.configurarServidor(anterior);
@@ -597,6 +604,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 const SizedBox(height: 4),
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      _usaCuentaLocal
+                          ? 'SIN SERVIDOR: esta cuenta será local (SQLite). '
+                              'No se enviará a MySQL.'
+                          : 'SERVIDOR CONFIGURADO: la cuenta usará PHP/MySQL.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 SizedBox(
                   height: 57,
                   child: FilledButton(
