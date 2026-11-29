@@ -745,16 +745,28 @@ class _LoginScreenState extends State<LoginScreen> {
                 SizedBox(
                   height: 51,
                   child: OutlinedButton.icon(
-                    onPressed: _loading ? null : _openAdmin,
-                    icon: const Icon(Icons.admin_panel_settings_outlined),
-                    label: const Text('Abrir dashboard sin laptop'),
+                    onPressed: _loading
+                        ? null
+                        : (_usaCuentaLocal ? _openAdmin : _openAdminServidor),
+                    icon: Icon(_usaCuentaLocal
+                        ? Icons.phone_android_rounded
+                        : Icons.admin_panel_settings_outlined),
+                    label: Text(_usaCuentaLocal
+                        ? 'Dashboard local · SQLite'
+                        : 'Dashboard conectado · MySQL'),
                   ),
                 ),
                 const SizedBox(height: 8),
                 TextButton.icon(
-                  onPressed: _loading ? null : _openAdminServidor,
-                  icon: const Icon(Icons.cloud_outlined, size: 17),
-                  label: const Text('Administrador con servidor MySQL'),
+                  onPressed: _loading
+                      ? null
+                      : (_usaCuentaLocal ? _openAdminServidor : _openAdmin),
+                  icon: Icon(_usaCuentaLocal
+                      ? Icons.cloud_outlined
+                      : Icons.phone_android_rounded, size: 17),
+                  label: Text(_usaCuentaLocal
+                      ? 'Conectar dashboard a MySQL'
+                      : 'Dashboard sin conexión · SQLite'),
                 ),
                 const SizedBox(height: 5),
                 TextButton.icon(
