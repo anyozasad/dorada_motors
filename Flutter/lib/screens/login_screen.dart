@@ -756,18 +756,20 @@ class _LoginScreenState extends State<LoginScreen> {
                         : 'Dashboard conectado · MySQL'),
                   ),
                 ),
-                const SizedBox(height: 8),
-                TextButton.icon(
-                  onPressed: _loading
-                      ? null
-                      : (_usaCuentaLocal ? _openAdminServidor : _openAdmin),
-                  icon: Icon(_usaCuentaLocal
-                      ? Icons.cloud_outlined
-                      : Icons.phone_android_rounded, size: 17),
-                  label: Text(_usaCuentaLocal
-                      ? 'Conectar dashboard a MySQL'
-                      : 'Dashboard sin conexión · SQLite'),
-                ),
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _loading
+                        ? null
+                        : (_usaCuentaLocal ? _openAdminServidor : _openAdmin),
+                    icon: Icon(_usaCuentaLocal
+                        ? Icons.cloud_outlined
+                        : Icons.phone_android_rounded, size: 17),
+                    label: Text(_usaCuentaLocal
+                        ? 'Conectar dashboard a MySQL'
+                        : 'Dashboard sin conexión · SQLite'),
+                  ),
+                ],
                 const SizedBox(height: 5),
                 TextButton.icon(
                   onPressed: _configurarServidor,
