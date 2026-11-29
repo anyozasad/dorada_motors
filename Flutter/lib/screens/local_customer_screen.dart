@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures, unnecessary_underscores
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,10 @@ import 'package:flutter/material.dart';
 
 import '../services/admin_offline_repository.dart';
 import '../services/offline_database.dart';
+import '../services/local_customer_sync.dart';
+import '../services/api_service.dart';
+import '../services/api_server_address.dart';
+import '../services/local_store.dart';
 
 /// Tienda y administrador usan exactamente el mismo catálogo SQLite.
 /// Esta pantalla no necesita red, Apache ni la base MySQL de una laptop.
@@ -24,7 +29,7 @@ class LocalCustomerScreen extends StatefulWidget {
   State<LocalCustomerScreen> createState() => _LocalCustomerScreenState();
 }
 
-class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
+class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsBindingObserver {
   final correo = TextEditingController();
   final clave = TextEditingController();
   final nombre = TextEditingController();
@@ -35,6 +40,9 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
   int tab = 0;
   bool nuevo = false;
   bool trabajando = false;
+  bool sincronizando = false;
+  int pendientesMysql = 0;
+  Timer? reintento;
   List<Map<String,dynamic>> productos = [];
   List<Map<String,dynamic>> pedidos = [];
   Map<int,int> carrito = {};
@@ -42,6 +50,12 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    reintento = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (mounted && idCliente != null) {
+        unawaited(reintentarSync());
+      }
+    });
     nuevo = widget.registrarInicialmente;
     correo.text = widget.correoInicial?.trim() ?? '';
     clave.text = widget.claveInicial ?? '';
@@ -53,7 +67,16 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && idCliente != null) {
+      unawaited(reintentarSync());
+    }
+  }
+
+  @override
   void dispose() {
+    reintento?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     for (final c in [correo,clave,nombre,apellido,telefono,buscar]) {
       c.dispose();
     }
@@ -94,10 +117,153 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
         tab = 0;
       });
       await cargar();
+      await actualizarPendientes();
+      final password = clave.text;
+      clave.clear();
+      if (!ApiService.requiereConfigurarServidorEnAndroid) {
+        unawaited(sincronizarAlEntrar(password));
+      }
     } catch (e) {
       aviso(e.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => trabajando = false);
+    }
+  }
+
+  Future<void> actualizarPendientes() async {
+    final id = idCliente;
+    if (id == null) return;
+    final cantidad = await LocalCustomerSync.pendientes(id);
+    if (mounted) setState(() => pendientesMysql = cantidad);
+  }
+
+  Future<void> sincronizarAlEntrar(String password) async {
+    if (sincronizando || idCliente == null ||
+        ApiService.requiereConfigurarServidorEnAndroid) return;
+    setState(() => sincronizando = true);
+    try {
+      final r = await LocalCustomerSync().conClave(idCliente!, password);
+      if (r.enviados > 0 && mounted) {
+        aviso('MySQL confirmó ' + r.enviados.toString() +
+            ' pedido(s). Los pagos siguen pendientes de verificación.');
+      }
+      if (r.errores.isNotEmpty) aviso(r.errores.first);
+    } catch (e) {
+      // No se elimina ningún pedido local por fallas del servidor.
+      aviso('Pendiente en SQLite: ' +
+          e.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => sincronizando = false);
+      await actualizarPendientes();
+    }
+  }
+
+  Future<void> reintentarSync() async {
+    if (sincronizando || idCliente == null ||
+        ApiService.requiereConfigurarServidorEnAndroid) return;
+    setState(() => sincronizando = true);
+    try {
+      final r = await LocalCustomerSync().reintentar(idCliente!);
+      if (r != null && r.enviados > 0) {
+        aviso('MySQL recibió ' + r.enviados.toString() + ' pedido(s).');
+      }
+    } catch (_) {
+      // El servidor puede estar temporalmente apagado. Retener SQLite.
+    } finally {
+      if (mounted) setState(() => sincronizando = false);
+      await actualizarPendientes();
+    }
+  }
+
+  Future<void> sincronizarAhora() async {
+    final id = idCliente;
+    if (id == null || sincronizando) return;
+    final servidor = TextEditingController(
+        text: (await LocalStore.getApiBaseUrl()) ?? '');
+    final claveSync = TextEditingController();
+    if (!mounted) { servidor.dispose(); claveSync.dispose(); return; }
+    final valores = await showDialog<Map<String,String>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sincronizar con MySQL'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Los pedidos se conservan en este celular. '
+                'Para enviarlos, el servidor PHP/MySQL debe estar disponible. '
+                'El servidor comprueba stock, precios y evita duplicados.'),
+            const SizedBox(height: 12),
+            TextField(controller: servidor,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'URL de la API PHP',
+                hintText: 'https://tu-servidor.com/dorada_api',
+                border: OutlineInputBorder(),
+              )),
+            const SizedBox(height: 12),
+            TextField(controller: claveSync, obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Contraseña de tu cuenta local',
+                border: OutlineInputBorder(),
+              )),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, {
+              'servidor': servidor.text.trim(),
+              'clave': claveSync.text,
+            }),
+            child: const Text('Enviar a MySQL'),
+          ),
+        ],
+      ),
+    );
+    servidor.dispose();
+    claveSync.dispose();
+    if (valores == null || !mounted) return;
+    final original = ApiService.baseUrl;
+    setState(() => sincronizando = true);
+    var validado = false;
+    try {
+      final url = ApiServerAddress.normalizar(valores['servidor'] ?? '');
+      if (url.isEmpty) {
+        throw StateError('Escribe la dirección de PHP/MySQL.');
+      }
+      final uri = Uri.parse(url);
+      final host = uri.host.toLowerCase();
+      final privado = host.startsWith('192.168.') ||
+          host.startsWith('10.') ||
+          RegExp(r'^172\\.(1[6-9]|2[0-9]|3[01])\\.').hasMatch(host);
+      if (uri.scheme != 'https' && !privado) {
+        throw StateError('Utiliza HTTPS para enviar contraseñas fuera '
+            'de la red Wi-Fi privada.');
+      }
+      ApiService.configurarServidor(url);
+      final sync = LocalCustomerSync();
+      await sync.verificarServidor();
+      await LocalStore.saveApiBaseUrl(url);
+      validado = true;
+      final r = await sync.conClave(id, valores['clave'] ?? '');
+      await actualizarPendientes();
+      if (!mounted) return;
+      if (r.errores.isEmpty) {
+        aviso(r.enviados == 0
+            ? 'MySQL está conectado. No hay nuevos pedidos para enviar.'
+            : 'MySQL guardó ' + r.enviados.toString() +
+                ' pedido(s). Puedes comprobarlos en el dashboard.');
+      } else {
+        aviso('MySQL recibió ' + r.enviados.toString() +
+            ' pedido(s), pero quedan pendientes: ' + r.errores.first);
+      }
+    } catch (e) {
+      if (!validado) ApiService.configurarServidor(original);
+      aviso('No se confirmó en MySQL. Se conserva en SQLite: ' +
+          e.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => sincronizando = false);
+      await actualizarPendientes();
     }
   }
 
@@ -190,6 +356,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
       await OfflineDatabase.guardar('carrito-cliente-local:$idCliente',
         'carrito',{});
       await cargar();
+      await actualizarPendientes();
       if (mounted) setState(() => tab=2);
       aviso('Pedido #' + r['id_pedido'].toString() +
         ' guardado en el celular. Pago pendiente de verificación.');
@@ -205,6 +372,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
     setState(() {
       idCliente=null;tab=0;carrito={};productos=[];pedidos=[];
       correo.clear();clave.clear();nombre.clear();apellido.clear();
+      pendientesMysql=0;
       telefono.clear();buscar.clear();nuevo=false;
     });
   }
@@ -305,6 +473,11 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
     return Scaffold(
       appBar:AppBar(title:const Text('Dorada Motors · tienda local'),
         actions:[
+          IconButton(tooltip:'Sincronizar con MySQL',
+            onPressed:sincronizando?null:sincronizarAhora,
+            icon:Icon(sincronizando
+                ? Icons.sync_problem_outlined
+                : Icons.cloud_upload_outlined)),
           IconButton(tooltip:'Actualizar',onPressed:cargar,
             icon:const Icon(Icons.refresh)),
           IconButton(tooltip:'Cerrar sesión local',onPressed:salir,
@@ -313,10 +486,12 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
       body:Column(children:[
         Container(width:double.infinity,color:const Color(0xFFFFF1D5),
           padding:const EdgeInsets.all(9),
-          child:const Text('SIN INTERNET · Stock y ventas compartidos '
-            'con el administrador local. No se envían a MySQL.',
+          child:Text('SQLite: datos guardados en el celular. '
+            'Pendientes de enviar a MySQL: ' + pendientesMysql.toString() +
+            (sincronizando ? ' · sincronizando...' :
+                ' · toca la nube para sincronizar'),
             textAlign:TextAlign.center,
-            style:TextStyle(fontSize:12,fontWeight:FontWeight.bold))),
+            style:const TextStyle(fontSize:12,fontWeight:FontWeight.bold))),
         Expanded(child:ListView(padding:const EdgeInsets.all(12),
           children:switch(tab) {
             0 => [
@@ -353,6 +528,15 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
             _ => [
               const Text('Mis pedidos',style:TextStyle(
                 fontWeight:FontWeight.bold,fontSize:22)),
+              Text('Sin confirmar en MySQL: ' +
+                  pendientesMysql.toString(),
+                  style:const TextStyle(fontSize:13)),
+              const SizedBox(height:6),
+              OutlinedButton.icon(
+                onPressed:sincronizando?null:sincronizarAhora,
+                icon:const Icon(Icons.cloud_upload_outlined),
+                label:const Text('Sincronizar con MySQL')),
+              const SizedBox(height:10),
               for (final p in pedidos)Card(child:ListTile(
                 leading:const Icon(Icons.receipt_long_outlined),
                 title:Text('Pedido #'+p['id_pedido'].toString()),
