@@ -37,23 +37,26 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
-      debugDefaultTargetPlatformOverride = null;
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
 
-    await tester.pumpWidget(MaterialApp(
-      home: LoginScreen(onAuthenticated: () {}, onGuest: () {}),
-    ));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Crear cuenta'));
-    await tester.tap(find.text('Crear cuenta'));
-    await tester.pumpAndSettle();
+    try {
+      await tester.pumpWidget(MaterialApp(
+        home: LoginScreen(onAuthenticated: () {}, onGuest: () {}),
+      ));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Crear cuenta'));
+      await tester.tap(find.text('Crear cuenta'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Tienda local · sin laptop'), findsOneWidget);
-    expect(find.text('Crear cuenta y entrar'), findsOneWidget);
-    expect(find.text('Conectar con Dorada Motors'), findsNothing);
-    expect(tester.takeException(), isNull);
+      expect(find.text('Tienda local · sin laptop'), findsOneWidget);
+      expect(find.text('Crear cuenta y entrar'), findsOneWidget);
+      expect(find.text('Conectar con Dorada Motors'), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('Acceso administrador local sin IP no desborda en 320px',
