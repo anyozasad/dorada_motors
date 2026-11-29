@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
@@ -39,7 +40,27 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  bool get _usaCuentaLocal =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   Future<void> _login() async {
+    if (_usaCuentaLocal) {
+      if (_emailController.text.trim().isEmpty || _passwordController.text.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Completa correo y contraseña.')),
+        );
+        return;
+      }
+      await _openClienteLocal(
+        correoInicial: _emailController.text,
+        claveInicial: _passwordController.text,
+      );
+      return;
+    }
+    await _loginServidor();
+  }
+
+  Future<void> _loginServidor() async {
     if (ApiService.requiereConfigurarServidorEnAndroid) {
       await _configurarServidor();
       if (ApiService.requiereConfigurarServidorEnAndroid) return;
@@ -96,10 +117,19 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _openClienteLocal() async {
+  Future<void> _openClienteLocal({
+    bool registro = false,
+    String? correoInicial,
+    String? claveInicial,
+  }) async {
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => const LocalCustomerScreen()));
+      builder: (_) => LocalCustomerScreen(
+        registrarInicialmente: registro,
+        correoInicial: correoInicial,
+        claveInicial: claveInicial,
+      ),
+    ));
   }
 
   Future<void> _openAdmin() async {
@@ -126,6 +156,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _openRegister() async {
+    if (_usaCuentaLocal) {
+      await _openClienteLocal(registro: true);
+      return;
+    }
     // En un teléfono real no debe registrarse contra 10.0.2.2
     // (dirección exclusiva del emulador Android).
     if (ApiService.requiereConfigurarServidorEnAndroid) {
@@ -554,13 +588,14 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _forgotPassword,
-                    child: const Text('¿Olvidaste tu contraseña?'),
+                if (!_usaCuentaLocal)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _forgotPassword,
+                      child: const Text('¿Olvidaste tu contraseña?'),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 4),
                 SizedBox(
                   height: 57,
@@ -664,22 +699,24 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 11),
-                SizedBox(
-                  height: 51,
-                  child: FilledButton.icon(
-                    onPressed: _loading ? null : _openClienteLocal,
-                    icon: const Icon(Icons.storefront_outlined),
-                    label: const Text('Tienda del cliente sin internet'),
+                if (_usaCuentaLocal) ...[
+                  const SizedBox(height: 11),
+                  SizedBox(
+                    height: 51,
+                    child: FilledButton.icon(
+                      onPressed: _loading ? null : _loginServidor,
+                      icon: const Icon(Icons.cloud_outlined),
+                      label: const Text('Cuenta con PHP/MySQL (opcional)'),
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 11),
                 SizedBox(
                   height: 51,
                   child: OutlinedButton.icon(
                     onPressed: _loading ? null : _openAdmin,
                     icon: const Icon(Icons.admin_panel_settings_outlined),
-                    label: const Text('Administrador sin laptop · SQLite'),
+                    label: const Text('Abrir dashboard sin laptop'),
                   ),
                 ),
                 const SizedBox(height: 8),
