@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:dorada_motors/main.dart';
+import 'package:dorada_motors/screens/register_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dorada_motors/models/producto.dart';
@@ -20,17 +21,11 @@ void main() {
     expect(find.text('Continuar como invitado'), findsOneWidget);
   });
 
-  testWidgets('El formulario Flutter valida nombre, correo y contraseña', (tester) async {
-    // En Android real se configura el servidor antes de registrar usuarios.
-    SharedPreferences.setMockInitialValues({
-      'api_base_url': 'http://192.168.1.10/dorada_api',
-    });
-    await tester.pumpWidget(const DoradaMotorsApp());
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('Crear cuenta'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Crear cuenta'));
+  testWidgets('El formulario Flutter valida nombre, correo y contraseña',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: RegisterScreen(onRegistered: () {}),
+    ));
     await tester.pumpAndSettle();
 
     expect(find.text('Únete a Dorada Motors'), findsOneWidget);
