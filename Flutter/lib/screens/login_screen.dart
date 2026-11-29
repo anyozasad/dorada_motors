@@ -134,6 +134,9 @@ class _LoginScreenState extends State<LoginScreen> {
         claveInicial: claveInicial,
       ),
     ));
+    // El comprador pudo configurar MySQL durante la sesión local.
+    // Actualizar el destino de los botones al volver al login.
+    if (mounted) setState(() {});
   }
 
   Future<void> _openAdmin() async {
