@@ -36,8 +36,10 @@ apagada. Antes de reemplazar el APK, respalda los datos SQLite del celular.
   y ver el estado. Los cobros Yape/Plin **se verifican manualmente**.
 - **Administrador / tienda con PHP + MySQL:** usa el panel PHP y la API del servidor.
   El celular necesita conectividad al servidor (red local con XAMPP encendido,
-  o servidor remoto disponible). La SQLite local y esa MySQL son **bases separadas**,
-  sin sincronización automática de pedidos, pagos, stock ni usuarios entre ambas.
+  o servidor remoto disponible). SQLite y MySQL son **bases separadas**.
+  La tienda local permite sincronizar pedidos con MySQL usando la cuenta del
+  cliente y una conexión válida. Los cambios del administrador local aún no
+  se fusionan automáticamente con la base remota.
 
 No desinstales una aplicación que contenga datos reales sin antes tener un
 respaldo. El APK de Android se firma con clave de desarrollo para la presentación;
