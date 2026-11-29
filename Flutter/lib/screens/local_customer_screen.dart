@@ -235,7 +235,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
       final host = uri.host.toLowerCase();
       final privado = host.startsWith('192.168.') ||
           host.startsWith('10.') ||
-          RegExp(r'^172\\.(1[6-9]|2[0-9]|3[01])\\.').hasMatch(host);
+          RegExp(r'^172\.(1[6-9]|2[0-9]|3[01])\.').hasMatch(host);
       if (uri.scheme != 'https' && !privado) {
         throw StateError('Utiliza HTTPS para enviar contraseñas fuera '
             'de la red Wi-Fi privada.');
