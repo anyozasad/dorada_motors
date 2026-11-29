@@ -77,6 +77,8 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.textContaining('SERVIDOR CONFIGURADO'), findsOneWidget);
+      expect(find.text('Dashboard conectado · MySQL'), findsOneWidget);
+      expect(find.text('Dashboard sin conexión · SQLite'), findsOneWidget);
       await tester.ensureVisible(find.text('Crear cuenta'));
       await tester.tap(find.text('Crear cuenta'));
       await tester.pumpAndSettle();
