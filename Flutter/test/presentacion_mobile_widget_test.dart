@@ -1,5 +1,7 @@
 import 'package:dorada_motors/screens/admin_offline_login_screen.dart';
 import 'package:dorada_motors/screens/local_customer_screen.dart';
+import 'package:dorada_motors/screens/login_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -26,6 +28,31 @@ void main() {
     expect(find.text('Nombres'), findsOneWidget);
     expect(find.text('Apellidos'), findsOneWidget);
     expect(find.text('Crear cuenta y entrar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Android abre registro SQLite sin exigir dirección localhost',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: LoginScreen(onAuthenticated: () {}, onGuest: () {}),
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Crear cuenta'));
+    await tester.tap(find.text('Crear cuenta'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tienda local · sin laptop'), findsOneWidget);
+    expect(find.text('Crear cuenta y entrar'), findsOneWidget);
+    expect(find.text('Conectar con Dorada Motors'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
