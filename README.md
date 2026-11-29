@@ -10,25 +10,21 @@ La carpeta técnica `.github/` conserva las pruebas automáticas de GitHub. No e
 ## Archivos del proyecto
 En `PHP/` solo verás **dos carpetas**: `dorada_api/` (dashboard PHP, API y MySQL) y `tests/` (pruebas, scripts y documentos del Indicador IV). Los scripts se conservan en `PHP/tests/scripts/` porque se necesitan para iniciar, verificar y entregar el proyecto.
 
-## Actualizar desde GitHub con un solo archivo
+## Actualizar directamente desde GitHub
 
-El código de la rama **main** se actualiza directamente en este repositorio. Si estás trabajando en
-la laptop, usa [ACTUALIZAR_DORADA_MOTORS.ps1](ACTUALIZAR_DORADA_MOTORS.ps1),
-ubicado en la raíz. El script comprueba que no perderás cambios locales,
-ejecuta `git pull --ff-only`, copia PHP a XAMPP **sin eliminar la base de datos
-ni los archivos subidos**, y compila el APK cuando Flutter está instalado.
+El código se mantiene en la rama **main** del repositorio. Para obtener
+la última versión con Git:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ACTUALIZAR_DORADA_MOTORS.ps1 -EjecutarPruebas
+git pull origin main
 ```
 
-El APK resultante se copia al Escritorio como `DORADA_MOTORS_LOCAL_ACTUALIZADO.apk`.
-Si Flutter no está instalado, descarga el APK ya compilado desde
-[GitHub Actions → Flutter CI](https://github.com/anyozasad/dorada_motors/actions/workflows/flutter.yml).
-También puedes usar `-SoloCodigo` o `-SinCompilarApk` sin alterar datos locales.
+El APK instalable se publica en
+[GitHub Actions → Flutter CI](https://github.com/anyozasad/dorada_motors/actions/workflows/flutter.yml)
+cuando termina correctamente la compilación Android.
 
-**Importante:** ninguna actualización desde GitHub puede entrar a una laptop apagada o
-modificar sus archivos por sí sola; el script debe ejecutarse en ella.
+La actualización del código no altera automáticamente MySQL en una laptop
+apagada. Antes de reemplazar el APK, respalda los datos SQLite del celular.
 
 ## Dos modalidades diferentes dentro del APK
 
