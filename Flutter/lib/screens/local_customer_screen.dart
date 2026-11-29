@@ -10,7 +10,16 @@ import '../services/offline_database.dart';
 /// Tienda y administrador usan exactamente el mismo catálogo SQLite.
 /// Esta pantalla no necesita red, Apache ni la base MySQL de una laptop.
 class LocalCustomerScreen extends StatefulWidget {
-  const LocalCustomerScreen({super.key});
+  final bool registrarInicialmente;
+  final String? correoInicial;
+  final String? claveInicial;
+
+  const LocalCustomerScreen({
+    super.key,
+    this.registrarInicialmente = false,
+    this.correoInicial,
+    this.claveInicial,
+  });
   @override
   State<LocalCustomerScreen> createState() => _LocalCustomerScreenState();
 }
@@ -29,6 +38,19 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> {
   List<Map<String,dynamic>> productos = [];
   List<Map<String,dynamic>> pedidos = [];
   Map<int,int> carrito = {};
+
+  @override
+  void initState() {
+    super.initState();
+    nuevo = widget.registrarInicialmente;
+    correo.text = widget.correoInicial?.trim() ?? '';
+    clave.text = widget.claveInicial ?? '';
+    if (!nuevo && correo.text.isNotEmpty && clave.text.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) autenticar();
+      });
+    }
+  }
 
   @override
   void dispose() {
