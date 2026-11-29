@@ -5,14 +5,14 @@
 **Fecha de revisión:** 23/11/2026.  
 **Objetivo:** mostrar acciones funcionales, consecuencias verificables y evidencia, no una plantilla estática.
 
-> La lista de 150 puntos del dashboard PHP es una matriz de verificación estructural. No equivale a 150 pruebas independientes aprobadas. Deben marcarse en presencia del profesor los casos que se demuestren. Los comprobantes locales son **DEMO** y no se emiten en SUNAT. Las operaciones locales no se sincronizan automáticamente con MySQL.
+> La lista de 150 puntos del dashboard PHP es una matriz de verificación estructural. No equivale a 150 pruebas independientes aprobadas. Deben marcarse en presencia del profesor los casos que se demuestren. Los comprobantes locales son **DEMO** y no se emiten en SUNAT. Los pedidos locales del cliente disponen de sincronización hacia MySQL cuando hay un servidor disponible, cuenta válida y productos/precios compatibles. El resto de datos administrativos locales todavía no se sincroniza automáticamente.
 
 ## Preparación previa
 
 1. Instalar **Dorada Motors Local** en un teléfono Android. No desinstalar otra variante que contenga datos sin hacer antes copia de seguridad. En el primer inicio del administrador local crear una contraseña propia de mínimo 8 caracteres.
 2. Comprobar que la aplicación inicia con la laptop apagada y datos móviles/Wi-Fi desactivados.
 3. No crear ni compartir contraseñas de prueba reales en capturas o el video. Tener un correo de demostración ficticio.
-4. Si se va a mostrar el dashboard PHP adicionalmente: iniciar XAMPP (Apache y MySQL), instalar el proyecto y disponer de datos en la base. El modo local SQLite del teléfono **no** comparte sus datos con este MySQL.
+4. Si se va a mostrar el dashboard PHP adicionalmente: iniciar XAMPP (Apache y MySQL), instalar el proyecto y disponer de datos en la base. El modo local SQLite **no equivale** a MySQL: los pedidos del cliente pueden enviarse al servidor mediante la opción de sincronización; las modificaciones del administrador local permanecen en el teléfono.
 5. Comprobar previamente la cámara/galería, espacio libre del teléfono, carga de batería y que los productos iniciales con fotos sean visibles.
 6. La APK se obtiene desde el último workflow **Flutter CI** que tenga todos los jobs en verde. No utilizar una APK de una revisión más antigua.
 
@@ -37,11 +37,11 @@
 2. Crear o utilizar el administrador que ya esté configurado en esa instalación.
 3. Registrar un producto en el panel PHP y comprobar su fila e imagen en phpMyAdmin.
 4. Desde la modalidad **con servidor** del APK y una red que llegue a PHP, iniciar sesión con una cuenta de MySQL. Ver el mismo producto, efectuar una operación y confirmar su registro en PHP.
-5. Mostrar la actualización de stock y el detalle del pedido. No afirmar que los registros de SQLite autónomo aparecen en MySQL; son bases distintas.
+5. Mostrar la actualización de stock y el detalle del pedido. Un pedido SQLite solo aparece en MySQL después de que la API confirme su sincronización; el administrador local utiliza una base independiente.
 
 ## Pruebas y evidencias
 
-- Código y scripts: `Flutter/`, `PHP/`, `ACTUALIZAR_DORADA_MOTORS.ps1`.
+- Código principal: `Flutter/` y `PHP/`. La actualización del repositorio se hace directamente desde GitHub, sin el antiguo actualizador PowerShell.
 - Matriz de 150 requisitos: `PHP/tests/documentacion/MATRIZ_VALIDACION_FUNCIONAL_150.md`. Los 150 puntos corresponden al panel PHP; se requiere validación presencial de cada uno.
 - Pruebas Android/Flutter: GitHub Actions → **Flutter CI**, incluyendo análisis, pruebas, compilación web y APK.
 - Pruebas de PHP + MySQL/MariaDB + navegador: GitHub Actions → **Dorada Motors Quality Check**.
@@ -50,7 +50,7 @@
 
 ## Límites que deben declararse de forma correcta
 
-- SQLite permite operar al administrador y cliente **dentro de un mismo teléfono** sin internet ni computadora. No es una base MySQL y no realiza sincronización automática con otros teléfonos.
+- SQLite permite operar al administrador y al cliente **dentro de un mismo teléfono** sin internet ni computadora. No es una base MySQL. El envío de pedidos del cliente requiere una API accesible; el inventario y las operaciones administrativas locales no se sincronizan automáticamente con MySQL.
 - PHP/MySQL en la laptop requiere que el servidor esté encendido y accesible para registrar datos de otros equipos.
 - Los pagos digitales se anotan/verifican manualmente. Las boletas y facturas del modo local son demostraciones; no corresponden a comprobantes electrónicos SUNAT.
 - Las pruebas automáticas son verificaciones parciales de la aplicación; no reemplazan la prueba real sobre el Samsung, ni certifican 150 casos individuales.
