@@ -576,6 +576,51 @@ def probar_dashboard_admin(id_pedido, id_usuario, token, id_producto, stock_orig
     assert len(token_admin) == 64
     assert acceso_movil["usuario"]["rol_sistema"] == "Administrador"
     assert api("admin_movil.php?vista=sesion", token=token_admin)["usuario"]["correo"] == correo_admin_movil
+
+    # Respaldar los datos del administrador sin mezclarlos con las tablas
+    # operativas ni subir hashes/contraseñas de compradores.
+    assert api("admin_movil.php?vista=respaldo_local",
+               status=401)["estado"] is False
+    assert api("admin_movil.php?vista=respaldo_local", token=token,
+               status=401)["estado"] is False
+    dispositivo = "a" * 40
+    respaldo = {
+        "version": 1,
+        "categorias": [], "marcas": [], "productos": [
+            {"id_producto": 2001, "nombre_producto": "Solo SQLite"}
+        ],
+        "clientes": [], "direcciones": [], "proveedores": [],
+        "pedidos": [{"id_pedido": 2991, "total": 34.50}],
+        "detalle_pedido": [], "pagos": [], "inventario": [],
+        "compras": [], "detalle_compra": [], "comprobantes": [],
+    }
+    copia = {
+        "accion": "respaldo_local_guardar",
+        "dispositivo": dispositivo,
+        "respaldo": respaldo,
+    }
+    guardado = api("admin_movil.php", method="POST",
+                  token=token_admin, body=copia)
+    assert guardado["estado"] is True and len(guardado["checksum"]) == 64
+    assert guardado["bytes"] > 0
+    repetido = api("admin_movil.php", method="POST",
+                   token=token_admin, body=copia)
+    assert repetido["checksum"] == guardado["checksum"]
+    respaldos = api("admin_movil.php?vista=respaldo_local",
+                    token=token_admin)["items"]
+    assert len(respaldos) == 1, respaldos
+    assert respaldos[0]["dispositivo"] == dispositivo
+    assert respaldos[0]["checksum"] == guardado["checksum"]
+    rechazado = api("admin_movil.php", method="POST",
+                    token=token_admin, status=422,
+                    body={**copia, "respaldo": {
+                        **respaldo, "accesos_clientes": [{"hash": "no"}]}})
+    assert rechazado["estado"] is False
+    assert "acceso" in rechazado["mensaje"]
+    assert api("admin_movil.php", method="POST",
+               token=token, status=401, body=copia)["estado"] is False
+    print("OK: respaldo SQLite confirmado en MySQL, sin credenciales "
+          "locales, duplicados ni acceso de compradores.")
     resumen_movil = api("admin_movil.php?vista=resumen", token=token_admin)
     assert resumen_movil["estado"] is True and "productos" in resumen_movil["resumen"]
     assert isinstance(api("admin_movil.php?vista=clientes", token=token_admin)["items"], list)
