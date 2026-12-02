@@ -37,7 +37,7 @@ void main() {
 
   test('token de administrador no puede enviarse a otra API', () async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(AdminMobileApi.keyToken, 'a' * 64);
+    await prefs.setString(AdminMobileApi.keyToken, List<String>.filled(64, 'a').join());
     ApiService.configurarServidor('https://otro-servidor.example/dorada_api');
     try {
       await expectLater(
