@@ -129,6 +129,7 @@ try {
     if (!$u) movilResponder(['estado'=>false,'mensaje'=>'Sesión administrativa vencida. Inicia sesión otra vez.'],401);
     $rol = (string)$u['rol_sistema'];
     // CRUD móvil adicional; aquí el token y rol ya están validados.
+    require_once __DIR__ . '/admin_movil_respaldo.php';
     require_once __DIR__ . '/admin_movil_ext.php';
     require_once __DIR__ . '/admin_movil_finanzas.php';
     require_once __DIR__ . '/admin_movil_personas.php';
