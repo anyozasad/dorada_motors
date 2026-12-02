@@ -1,4 +1,5 @@
 import 'package:dorada_motors/screens/admin_mobile_screen.dart';
+import 'package:dorada_motors/services/api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,6 +33,20 @@ void main() {
         throwsA(isA<StateError>()));
     await AdminMobileApi.limpiarVentaPendiente();
     expect(await AdminMobileApi.ventaPendiente(), isNull);
+  });
+
+  test('token de administrador no puede enviarse a otra API', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(AdminMobileApi.keyToken, 'a' * 64);
+    ApiService.configurarServidor('https://otro-servidor.example/dorada_api');
+    try {
+      await expectLater(
+        AdminMobileApi.consultar('resumen'),
+        throwsA(isA<AdminMobileUnauthorized>()),
+      );
+    } finally {
+      ApiService.configurarServidor(null);
+    }
   });
 
   test('no mezcla ventas pendientes de administradores distintos', () async {
