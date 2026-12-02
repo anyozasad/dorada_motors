@@ -100,6 +100,11 @@ class AdminMobileApi {
       [Map<String, String> parametros = const {}]) async {
     final p = await SharedPreferences.getInstance();
     final token = login ? '' : p.getString(keyToken) ?? '';
+    if (!login && (token.isEmpty ||
+        p.getString(keyUrl) != ApiService.baseUrl)) {
+      throw const AdminMobileUnauthorized(
+        'Inicia sesión en el servidor MySQL seleccionado.');
+    }
     final uri = Uri.parse(ApiService.baseUrl + '/admin_movil.php')
         .replace(queryParameters: method == 'GET'
             ? {'vista': view, ...parametros} : null);
