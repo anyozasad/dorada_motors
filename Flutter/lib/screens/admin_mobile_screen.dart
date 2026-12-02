@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures, use_null_aware_elements
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_service.dart';
 import '../services/admin_offline_repository.dart';
+import '../services/admin_local_backup.dart';
+import '../services/api_server_address.dart';
 import '../services/local_store.dart';
 import '../services/product_image_url.dart';
 import '../theme/app_theme.dart';
@@ -292,6 +295,8 @@ class _AdminMobileDashboardScreenState
   Map<String, dynamic> datos = {};
   bool cargando = true;
   bool guardando = false;
+  bool respaldando = false;
+  String? respaldoEstado;
   String? error;
   int _versionCarga = 0;
 
@@ -344,6 +349,7 @@ class _AdminMobileDashboardScreenState
       nombre = s?['nombre'] ?? 'Administración';
     });
     await cargar();
+    if (widget.modoLocal) unawaited(_respaldoSilencioso());
   }
 
   Future<void> cargar() async {
@@ -401,11 +407,151 @@ class _AdminMobileDashboardScreenState
               (widget.modoLocal ? 'Guardado en SQLite de este celular' :
               'Actualizado en MySQL'))));
       await cargar();
+      if (widget.modoLocal) unawaited(_respaldoSilencioso());
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))));
     } finally {
       if (mounted) setState(() => guardando = false);
+    }
+  }
+
+  /// El respaldo MySQL es una COPIA verificada, no la fusión de IDs
+  /// de ventas y stock local en el dashboard PHP.
+  Future<void> _respaldoSilencioso() async {
+    if (!widget.modoLocal || respaldando) return;
+    final sesion = await AdminMobileApi.sesion();
+    if (sesion == null || sesion['rol'] != 'Administrador') return;
+    respaldando = true;
+    try {
+      final envio = await AdminMobileApi.operar(
+          await AdminLocalBackup.preparar());
+      if (mounted && envio['estado'] == true) {
+        setState(() => respaldoEstado = 'Respaldo verificado en MySQL');
+      }
+    } catch (_) {
+      if (mounted) setState(() =>
+          respaldoEstado = 'Copia MySQL pendiente · SQLite conservada');
+    } finally {
+      respaldando = false;
+    }
+  }
+
+  Future<void> _respaldarEnMysql() async {
+    if (!widget.modoLocal || respaldando) return;
+    final actual = await LocalStore.getApiBaseUrl();
+    final urlController = TextEditingController(
+      text: actual ?? (ApiService.requiereConfigurarServidorEnAndroid
+          ? '' : ApiService.baseUrl));
+    final correoController = TextEditingController();
+    final claveController = TextEditingController();
+    if (!mounted) {
+      urlController.dispose();
+      correoController.dispose();
+      claveController.dispose();
+      return;
+    }
+    final datosDialogo = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Respaldar SQLite en MySQL'),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            const Text('Se guardará una copia de productos, clientes, '
+                'ventas e inventario en MySQL. El dashboard remoto NO '
+                'fusionará estas operaciones automáticamente. '
+                'Puedes seguir trabajando sin internet.'),
+            const SizedBox(height: 12),
+            TextField(controller: urlController,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Servidor PHP/MySQL',
+                hintText: 'https://tu-dominio.com/dorada_api',
+                border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            TextField(controller: correoController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                labelText: 'Correo del administrador en MySQL',
+                border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            TextField(controller: claveController, obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Contraseña del administrador en MySQL',
+                border: OutlineInputBorder())),
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, {
+              'url': urlController.text.trim(),
+              'correo': correoController.text.trim(),
+              'clave': claveController.text,
+            }), child: const Text('Guardar copia en MySQL')),
+        ],
+      ),
+    );
+    urlController.dispose();
+    correoController.dispose();
+    claveController.dispose();
+    if (datosDialogo == null || !mounted) return;
+    final anterior = ApiService.baseUrl;
+    setState(() => respaldando = true);
+    var conectado = false;
+    try {
+      final normalizada = ApiServerAddress.normalizar(
+          datosDialogo['url'] ?? '');
+      if (normalizada.isEmpty) {
+        throw StateError('Necesitas una URL de PHP/MySQL válida.');
+      }
+      final uri = Uri.parse(normalizada);
+      final host = uri.host.toLowerCase();
+      final ipLocal = host.startsWith('192.168.') ||
+          host.startsWith('10.') ||
+          RegExp(r'^172\.(1[6-9]|2[0-9]|3[01])\.').hasMatch(host);
+      if (uri.scheme != 'https' && !ipLocal) {
+        throw StateError('Usa HTTPS fuera de una red Wi-Fi privada.');
+      }
+      ApiService.configurarServidor(normalizada);
+      await ApiService.comprobarConexionBackend();
+      final sesion = await AdminMobileApi.sesion();
+      if (sesion == null || sesion['rol'] != 'Administrador' ||
+          (datosDialogo['correo']?.trim().isNotEmpty ?? false)) {
+        if ((datosDialogo['correo'] ?? '').trim().isEmpty ||
+            (datosDialogo['clave'] ?? '').isEmpty) {
+          throw StateError('Ingresa tus credenciales de administrador '
+              'del servidor.');
+        }
+        await AdminMobileApi.ingresar(
+            datosDialogo['correo']!, datosDialogo['clave']!);
+      }
+      final respuesta = await AdminMobileApi.operar(
+          await AdminLocalBackup.preparar());
+      if (respuesta['estado'] != true ||
+          (respuesta['checksum']?.toString() ?? '').length != 64) {
+        throw StateError('MySQL no confirmó el respaldo.');
+      }
+      await LocalStore.saveApiBaseUrl(normalizada);
+      conectado = true;
+      if (mounted) {
+        setState(() => respaldoEstado =
+            'Respaldo confirmado en MySQL');
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Copia comercial guardada y verificada en MySQL. '
+              'El catálogo operativo remoto sigue independiente.')));
+      }
+    } catch (e) {
+      if (!conectado) ApiService.configurarServidor(anterior);
+      if (mounted) {
+        setState(() => respaldoEstado =
+            'Copia MySQL pendiente · SQLite conservada');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Bad state: ', ''))));
+      }
+    } finally {
+      if (mounted) setState(() => respaldando = false);
     }
   }
 
@@ -1077,6 +1223,11 @@ class _AdminMobileDashboardScreenState
         title: Text(titulo(vista) +
           (widget.modoLocal ? ' · SQLite local' : ' · ' + rol)),
         actions: [
+          if (widget.modoLocal)
+            IconButton(
+              tooltip: 'Respaldar datos SQLite en MySQL',
+              onPressed: respaldando ? null : _respaldarEnMysql,
+              icon: const Icon(Icons.cloud_upload_outlined)),
           IconButton(tooltip: 'Actualizar', onPressed: cargando ? null : cargar,
               icon: const Icon(Icons.refresh)),
           IconButton(tooltip: 'Cerrar sesión', onPressed: salir,
@@ -1087,10 +1238,13 @@ class _AdminMobileDashboardScreenState
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           color: const Color(0xFFFFF1D5),
-          child: const Text('SIN LAPTOP · SQLite en este celular. '
-            'No se ha enviado información a MySQL.',
+          child: Text(
+            'SIN LAPTOP · Guardado en SQLite del celular. ' +
+            (respaldoEstado ??
+              'Puedes respaldar una copia en MySQL tocando la nube.'),
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            style: const TextStyle(fontSize: 12,
+                fontWeight: FontWeight.w700)),
         ),
         if (guardando) const LinearProgressIndicator(minHeight: 2),
         if (vista != 'resumen') Align(alignment: Alignment.centerLeft,
