@@ -65,6 +65,28 @@ if ($metodo==='GET' && ($_GET['vista']??'')==='pedido_detalle') {
 }
 if ($metodo!=='POST') return;
 
+function movilVentaPorClave(mysqli $db,int $cliente,string $clave): ?array {
+    if ($clave==='') return null;
+    $s=$db->prepare("SELECT p.id_pedido,p.total,
+      COALESCE(SUM(d.subtotal),0) AS subtotal
+      FROM pedido p LEFT JOIN detalle_pedido d
+        ON d.id_pedido=p.id_pedido
+      WHERE p.id_usuario=? AND p.clave_operacion=?
+      GROUP BY p.id_pedido,p.total LIMIT 1");
+    $s->bind_param('is',$cliente,$clave);
+    $s->execute();
+    $anterior=$s->get_result()->fetch_assoc();
+    if (!$anterior) return null;
+    $subtotal=round((float)$anterior['subtotal'],2);
+    $total=round((float)$anterior['total'],2);
+    return ['estado'=>true,
+      'mensaje'=>'Venta registrada anteriormente en MySQL',
+      'id_pedido'=>(int)$anterior['id_pedido'],
+      'subtotal'=>$subtotal,
+      'costo_entrega'=>round($total-$subtotal,2),
+      'total'=>$total,'reutilizado'=>true];
+}
+
 if ($accion==='pedido_manual') {
     movilExigir($u,'pedidos');
     $idCliente=movilEntero($datos['id_usuario']??null);
@@ -95,27 +117,8 @@ if ($accion==='pedido_manual') {
     }
     ksort($cantidades,SORT_NUMERIC);
     if ($claveOperacion!=='') {
-        // Si la respuesta al teléfono se perdió después de COMMIT,
-        // devolver la venta original, nunca descontar stock de nuevo.
-        $s=$conexion->prepare("SELECT p.id_pedido,p.total,
-          COALESCE(SUM(d.subtotal),0) AS subtotal
-          FROM pedido p LEFT JOIN detalle_pedido d
-            ON d.id_pedido=p.id_pedido
-          WHERE p.id_usuario=? AND p.clave_operacion=?
-          GROUP BY p.id_pedido,p.total LIMIT 1");
-        $s->bind_param('is',$idCliente,$claveOperacion);
-        $s->execute();
-        $anterior=$s->get_result()->fetch_assoc();
-        if ($anterior) {
-            $subtotalPrevio=round((float)$anterior['subtotal'],2);
-            $totalPrevio=round((float)$anterior['total'],2);
-            movilResponder(['estado'=>true,
-              'mensaje'=>'Venta registrada anteriormente en MySQL',
-              'id_pedido'=>(int)$anterior['id_pedido'],
-              'subtotal'=>$subtotalPrevio,
-              'costo_entrega'=>round($totalPrevio-$subtotalPrevio,2),
-              'total'=>$totalPrevio,'reutilizado'=>true]);
-        }
+        $existente=movilVentaPorClave($conexion,$idCliente,$claveOperacion);
+        if ($existente!==null) movilResponder($existente);
     }
     $conexion->begin_transaction();
     $s=$conexion->prepare("SELECT id_usuario FROM usuario
@@ -176,7 +179,20 @@ if ($accion==='pedido_manual') {
          VALUES (?,?,NOW(),?,?,NULLIF(?,''))");
         $s->bind_param('issds',$idCliente,$entrega,$estado,$total,$claveOperacion);
     }
-    $s->execute();
+    try {
+        $s->execute();
+    } catch (mysqli_sql_exception $e) {
+        // Dos reintentos simultáneos pueden competir por la misma clave.
+        // El índice UNIQUE de pedido decide quién ganó. Releer esa venta
+        // después del rollback, en vez de mostrar un fallo falso o duplicar.
+        $conexion->rollback();
+        if ((int)$e->getCode()===1062 && $claveOperacion!=='') {
+            $existente=movilVentaPorClave(
+                $conexion,$idCliente,$claveOperacion);
+            if ($existente!==null) movilResponder($existente);
+        }
+        throw $e;
+    }
     $idPedido=(int)$conexion->insert_id;
     foreach ($filas as $fila) {
         $idProducto=$fila['id'];
