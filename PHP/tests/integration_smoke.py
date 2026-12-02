@@ -974,14 +974,25 @@ def probar_dashboard_admin(id_pedido, id_usuario, token, id_producto, stock_orig
 
     # Caja / venta manual desde el administrador Android.
     stock_antes_venta = int(api(f"productos.php?id={id_movil}")["stock"])
-    pedido_mostrador = api("admin_movil.php", method="POST", token=token_admin, body={
+    clave_venta = uuid4().hex
+    datos_venta = {
         "accion": "pedido_manual", "id_usuario": id_nuevo_cliente,
         "tipo_entrega": "Recojo en tienda", "metodo_pago": "Efectivo",
         "items": [{"id_producto": id_movil, "cantidad": 2}],
-    })
+        "clave_operacion": clave_venta,
+    }
+    pedido_mostrador = api("admin_movil.php", method="POST",
+                          token=token_admin, body=datos_venta)
     id_venta_manual = int(pedido_mostrador["id_pedido"])
     total_venta_manual = float(pedido_mostrador["total"])
     assert total_venta_manual > 5
+    assert int(api(f"productos.php?id={id_movil}")["stock"]) == stock_antes_venta - 2
+    # Simular que Android perdió la respuesta: repetir exactamente la venta.
+    reintentado = api("admin_movil.php", method="POST",
+                      token=token_admin, body=datos_venta)
+    assert reintentado.get("reutilizado") is True, reintentado
+    assert int(reintentado["id_pedido"]) == id_venta_manual
+    assert float(reintentado["total"]) == total_venta_manual
     assert int(api(f"productos.php?id={id_movil}")["stock"]) == stock_antes_venta - 2
     detalle_manual = api("admin_movil.php?vista=pedido_detalle&id_pedido=" +
                          str(id_venta_manual), token=token_admin)
@@ -989,6 +1000,11 @@ def probar_dashboard_admin(id_pedido, id_usuario, token, id_producto, stock_orig
     assert len(detalle_manual["lineas"]) == 1
     assert int(detalle_manual["lineas"][0]["cantidad"]) == 2
     assert detalle_manual["pagos"][0]["estado_pago"] == "Pendiente"
+    assert len(detalle_manual["pagos"]) == 1, "Reintentar duplicó el pago"
+    assert api("admin_movil.php", method="POST", token=token_admin,
+               status=422, body={
+                   **datos_venta, "clave_operacion": "corta",
+               })["estado"] is False
     assert api("admin_movil.php", method="POST", token=token_admin, body={
         "accion": "pedido_manual", "id_usuario": id_nuevo_cliente,
         "tipo_entrega": "Recojo en tienda", "metodo_pago": "Efectivo",
