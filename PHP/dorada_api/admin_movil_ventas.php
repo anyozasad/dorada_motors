@@ -72,6 +72,11 @@ if ($accion==='pedido_manual') {
     $metodo=trim((string)($datos['metodo_pago']??'Efectivo'));
     $idDireccion=movilEntero($datos['id_direccion']??0);
     $lineas=$datos['items']??null;
+    $claveOperacion=trim((string)($datos['clave_operacion']??''));
+    if ($claveOperacion!=='' &&
+        !preg_match('/^[A-Za-z0-9_-]{16,64}$/',$claveOperacion)) {
+        movilError('Identificador de venta inválido',422);
+    }
     if ($idCliente<=0 || $idDireccion<0 ||
         !in_array($entrega,['Recojo en tienda','Delivery'],true) ||
         !in_array($metodo,['Efectivo','Yape','Plin','Transferencia'],true) ||
@@ -89,6 +94,29 @@ if ($accion==='pedido_manual') {
         if ($cantidades[$idProducto]>100000) movilError('Demasiadas unidades de un producto');
     }
     ksort($cantidades,SORT_NUMERIC);
+    if ($claveOperacion!=='') {
+        // Si la respuesta al teléfono se perdió después de COMMIT,
+        // devolver la venta original, nunca descontar stock de nuevo.
+        $s=$conexion->prepare("SELECT p.id_pedido,p.total,
+          COALESCE(SUM(d.subtotal),0) AS subtotal
+          FROM pedido p LEFT JOIN detalle_pedido d
+            ON d.id_pedido=p.id_pedido
+          WHERE p.id_usuario=? AND p.clave_operacion=?
+          GROUP BY p.id_pedido,p.total LIMIT 1");
+        $s->bind_param('is',$idCliente,$claveOperacion);
+        $s->execute();
+        $anterior=$s->get_result()->fetch_assoc();
+        if ($anterior) {
+            $subtotalPrevio=round((float)$anterior['subtotal'],2);
+            $totalPrevio=round((float)$anterior['total'],2);
+            movilResponder(['estado'=>true,
+              'mensaje'=>'Venta registrada anteriormente en MySQL',
+              'id_pedido'=>(int)$anterior['id_pedido'],
+              'subtotal'=>$subtotalPrevio,
+              'costo_entrega'=>round($totalPrevio-$subtotalPrevio,2),
+              'total'=>$totalPrevio,'reutilizado'=>true]);
+        }
+    }
     $conexion->begin_transaction();
     $s=$conexion->prepare("SELECT id_usuario FROM usuario
       WHERE id_usuario=? AND rol_sistema='Cliente' AND estado='Activo'");
@@ -139,14 +167,14 @@ if ($accion==='pedido_manual') {
     $estado='Pendiente';
     if ($entrega==='Delivery') {
         $s=$conexion->prepare("INSERT INTO pedido
-         (id_usuario,id_direccion,tipo_entrega,fecha_pedido,estado_pedido,total)
-         VALUES (?,?,?,NOW(),?,?)");
-        $s->bind_param('iissd',$idCliente,$idDireccion,$entrega,$estado,$total);
+         (id_usuario,id_direccion,tipo_entrega,fecha_pedido,estado_pedido,total,clave_operacion)
+         VALUES (?,?,?,NOW(),?,?,NULLIF(?,''))");
+        $s->bind_param('iissds',$idCliente,$idDireccion,$entrega,$estado,$total,$claveOperacion);
     } else {
         $s=$conexion->prepare("INSERT INTO pedido
-         (id_usuario,tipo_entrega,fecha_pedido,estado_pedido,total)
-         VALUES (?,?,NOW(),?,?)");
-        $s->bind_param('issd',$idCliente,$entrega,$estado,$total);
+         (id_usuario,tipo_entrega,fecha_pedido,estado_pedido,total,clave_operacion)
+         VALUES (?,?,NOW(),?,?,NULLIF(?,''))");
+        $s->bind_param('issds',$idCliente,$entrega,$estado,$total,$claveOperacion);
     }
     $s->execute();
     $idPedido=(int)$conexion->insert_id;
