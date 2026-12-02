@@ -2,12 +2,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:crypto/crypto.dart';
 
 import '../services/api_service.dart';
 import '../services/admin_offline_repository.dart';
@@ -27,6 +29,53 @@ class AdminMobileApi {
   static const keyId = 'adm_id';
   static const keyRole = 'adm_role';
   static const keyName = 'adm_name';
+
+  /// Retener una venta dudosa después de una pérdida de conexión.
+  /// Se reintenta con la misma clave de operación: MySQL solo registra
+  /// un pedido, un pago y un descuento de stock.
+  static Future<String?> _claveVentaPendiente() async {
+    final p = await SharedPreferences.getInstance();
+    final id = p.getString(keyId) ?? '';
+    final url = p.getString(keyUrl) ?? '';
+    if (id.isEmpty || url.isEmpty) return null;
+    final huella = sha256.convert(utf8.encode(url)).toString().substring(0, 24);
+    return 'adm_venta_pendiente_${huella}_$id';
+  }
+
+  static Future<Map<String, dynamic>?> ventaPendiente() async {
+    final k = await _claveVentaPendiente();
+    if (k == null) return null;
+    final p = await SharedPreferences.getInstance();
+    final texto = p.getString(k);
+    if (texto == null) return null;
+    try {
+      final decoded = jsonDecode(texto);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      throw StateError('La venta pendiente está dañada. No la repitas '
+          'sin revisar primero los pedidos en MySQL.');
+    }
+  }
+
+  static Future<void> guardarVentaPendiente(Map<String, dynamic> venta) async {
+    final k = await _claveVentaPendiente();
+    if (k == null) {
+      throw StateError('Inicia sesión como administrador de MySQL.');
+    }
+    final p = await SharedPreferences.getInstance();
+    if (p.getString(k) != null) {
+      throw StateError('Primero debes verificar la venta pendiente.');
+    }
+    await p.setString(k, jsonEncode(venta));
+  }
+
+  static Future<void> limpiarVentaPendiente() async {
+    final k = await _claveVentaPendiente();
+    if (k != null) {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(k);
+    }
+  }
 
   static Future<Map<String, String>?> sesion() async {
     final p = await SharedPreferences.getInstance();
@@ -396,21 +445,23 @@ class _AdminMobileDashboardScreenState
     if (mounted) widget.onLogout();
   }
 
-  Future<void> ejecutar(Map<String, dynamic> args) async {
-    if (guardando) return;
+  Future<bool> ejecutar(Map<String, dynamic> args) async {
+    if (guardando) return false;
     setState(() => guardando = true);
     try {
       final r = await operar(args);
-      if (!mounted) return;
+      if (!mounted) return true;
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(r['mensaje']?.toString() ??
               (widget.modoLocal ? 'Guardado en SQLite de este celular' :
               'Actualizado en MySQL'))));
       await cargar();
       if (widget.modoLocal) unawaited(_respaldoSilencioso());
+      return true;
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))));
+      return false;
     } finally {
       if (mounted) setState(() => guardando = false);
     }
@@ -620,8 +671,53 @@ class _AdminMobileDashboardScreenState
 
 
 
+  String _claveVentaUnica() {
+    final rng = Random.secure();
+    final bytes = List<int>.generate(24, (_) => rng.nextInt(256));
+    return 'adm_' + base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  Future<void> _resolverVentaPendiente(
+      Map<String, dynamic> pendiente) async {
+    if (!mounted) return;
+    final accion = await showDialog<String>(
+      context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Venta pendiente de verificación'),
+        content: const Text('Es posible que MySQL haya guardado esta venta '
+            'pero la respuesta no llegara al celular. Reintentar con '
+            'el mismo código evita descontar el stock dos veces. '
+            'No descartes hasta comprobar en el historial de pedidos.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'volver'),
+              child: const Text('Volver')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 'descartar'),
+              child: const Text('Descartar con precaución')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'reintentar'),
+              child: const Text('Reintentar misma venta')),
+        ],
+      ));
+    if (accion == 'reintentar') {
+      if (await ejecutar(pendiente)) {
+        await AdminMobileApi.limpiarVentaPendiente();
+      }
+    } else if (accion == 'descartar' && mounted) {
+      if (await confirmar('Antes de descartar comprueba que no exista esta '
+          'venta en MySQL. Descartar NO anula un pedido ya confirmado. '
+          '¿Seguro que deseas liberar el formulario?')) {
+        await AdminMobileApi.limpiarVentaPendiente();
+      }
+    }
+  }
+
   Future<void> registrarVenta() async {
     try {
+      if (!widget.modoLocal) {
+        final pendiente = await AdminMobileApi.ventaPendiente();
+        if (pendiente != null) {
+          await _resolverVentaPendiente(pendiente);
+          return;
+        }
+      }
       final respuestas = await Future.wait([
         consultar('clientes'),
         consultar('productos'),
@@ -651,7 +747,19 @@ class _AdminMobileDashboardScreenState
           : 'Se registrará la venta, el detalle, '
             'el pago pendiente y se descontará el stock. ¿Confirmas?')
           || !mounted) return;
-      await ejecutar({'accion': 'pedido_manual', ...formulario});
+      final venta = <String, dynamic>{
+        'accion': 'pedido_manual', ...formulario,
+        if (!widget.modoLocal)
+          'clave_operacion': _claveVentaUnica(),
+      };
+      if (widget.modoLocal) {
+        await ejecutar(venta);
+      } else {
+        await AdminMobileApi.guardarVentaPendiente(venta);
+        if (await ejecutar(venta)) {
+          await AdminMobileApi.limpiarVentaPendiente();
+        }
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))));
