@@ -105,6 +105,7 @@ void main() {
     // La hoja modal no tiene botón de retroceso: tocar fuera la cierra.
     await tester.tapAt(const Offset(10, 30));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Iniciar sesión / Registrarme').last);
     await tester.tap(find.text('Iniciar sesión / Registrarme').last);
     expect(abrirLogin, isTrue);
   });
