@@ -46,6 +46,7 @@ void main() {
 
     // La pantalla de acceso del comprador ya no muestra opciones técnicas.
     expect(find.text('Configurar conexión con PHP'), findsNothing);
+    await tester.ensureVisible(find.text('Continuar como invitado'));
     await tester.tap(find.text('Continuar como invitado'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Perfil'));
@@ -101,7 +102,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Administración en este celular'), findsOneWidget);
     expect(find.text('Administración del servidor'), findsOneWidget);
-    await tester.pageBack();
+    // La hoja modal no tiene botón de retroceso: tocar fuera la cierra.
+    await tester.tapAt(const Offset(10, 30));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Iniciar sesión / Registrarme').last);
     expect(abrirLogin, isTrue);
