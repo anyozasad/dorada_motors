@@ -21,6 +21,8 @@ import 'sync_center_screen.dart';
 import 'direcciones_screen.dart';
 import 'cuenta_screen.dart';
 import 'soporte_screen.dart';
+import 'admin_mobile_screen.dart';
+import 'admin_offline_login_screen.dart';
 
 class MainShell extends StatefulWidget {
   final bool isGuest;
@@ -738,6 +740,71 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           .compareTo(_normalizarBusqueda(b.nombre)));
     }
     return encontrados;
+  }
+
+  /// El acceso del personal se mantiene fuera del login de compradores.
+  /// La administración local y el dashboard PHP tienen claves distintas.
+  Future<void> _abrirAccesoAdministrativo() async {
+    if (!mounted) return;
+    final opcion = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Acceso del personal',
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 6),
+              const Text('Elige dónde administrar Dorada Motors.',
+                style: TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const Icon(Icons.phone_android_outlined),
+                title: const Text('Administración en este celular'),
+                subtitle: const Text('Acceso local sin internet · SQLite'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.pop(sheetContext, 'local'),
+              ),
+              const Divider(height: 12),
+              ListTile(
+                leading: const Icon(Icons.dns_outlined),
+                title: const Text('Administración del servidor'),
+                subtitle: const Text('Cuenta administrativa de PHP/MySQL'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.pop(sheetContext, 'servidor'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || opcion == null) return;
+
+    if (opcion == 'local') {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => const AdminOfflineLoginScreen(),
+      ));
+      return;
+    }
+    if (opcion == 'servidor') {
+      if (ApiService.requiereConfigurarServidorEnAndroid) {
+        _message('Primero configura la dirección del servidor PHP '
+            'en Perfil → Ajustes de conexión.');
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (loginContext) => AdminMobileLoginScreen(
+          onAuthenticated: () {
+            Navigator.of(loginContext).pop();
+            widget.onProfileUpdated();
+          },
+        ),
+      ));
+    }
   }
 
   Future<void> _configurarConexion() async {
@@ -2246,6 +2313,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         icon: Icons.person_outline_rounded,
         title: 'Tu cuenta Dorada Motors',
         text: 'Inicia sesión para acceder a pedidos, datos y opciones personales.',
+        mostrarAccesoPersonal: true,
       );
     }
 
@@ -2323,6 +2391,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const SoporteScreen()));
           }),
           _profileOption(Icons.settings_outlined, 'Configuración', 'Configura la conexión con el servidor PHP', _configurarConexion),
+          _profileOption(Icons.admin_panel_settings_outlined, 'Acceso del personal',
+            'Administración local o servidor', _abrirAccesoAdministrativo),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
@@ -2371,7 +2441,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
   }
 
-  Widget _accountRequiredPage({required IconData icon, required String title, required String text}) {
+  Widget _accountRequiredPage({required IconData icon, required String title,
+      required String text, bool mostrarAccesoPersonal = false}) {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -2410,6 +2481,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if (mostrarAccesoPersonal) ...[
+                  const SizedBox(height: 18),
+                  OutlinedButton.icon(
+                    onPressed: _abrirAccesoAdministrativo,
+                    icon: const Icon(Icons.admin_panel_settings_outlined),
+                    label: const Text('Acceso del personal'),
+                  ),
+                  const SizedBox(height: 5),
+                  TextButton.icon(
+                    onPressed: _configurarConexion,
+                    icon: const Icon(Icons.settings_ethernet_outlined, size: 18),
+                    label: const Text('Ajustes de conexión'),
+                  ),
+                ],
               ],
             ),
           ),
