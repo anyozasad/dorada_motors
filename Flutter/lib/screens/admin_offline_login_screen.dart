@@ -111,6 +111,15 @@ class _AdminOfflineLoginScreenState extends State<AdminOfflineLoginScreen> {
                     'contraseña predeterminada. Recuerda esta clave.'),
                 )),
                 const SizedBox(height: 14),
+                const InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'Correo del administrador local',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.mail_outline),
+                  ),
+                  child: Text('admin@gmail.com'),
+                ),
+                const SizedBox(height: 12),
                 TextField(controller: password, obscureText: ocultar,
                   onSubmitted: (_) => entrar(),
                   decoration: InputDecoration(
