@@ -16,7 +16,7 @@ $next = limpiarNext((string)($_GET["next"] ?? $_POST["next"] ?? "dashboard.php")
 $totalAdmins = (int)$conexion->query("
     SELECT COUNT(*) AS total
     FROM usuario
-    WHERE rol_sistema IN ('Administrador','Vendedor','Almacen')
+    WHERE rol_sistema='Administrador'
 ")->fetch_assoc()["total"];
 
 $modoInicial = $totalAdmins === 0;
