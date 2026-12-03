@@ -143,7 +143,7 @@ if (isset($_GET["logout"])) {
    <input type="hidden" name="next" value="<?= htmlspecialchars($next,ENT_QUOTES,"UTF-8") ?>">
    <div class="field"><label>NOMBRES</label><input name="nombres" required autocomplete="given-name"></div>
    <div class="field"><label>APELLIDOS</label><input name="apellidos" autocomplete="family-name"></div>
-   <div class="field"><label>CORREO ADMINISTRATIVO</label><input type="email" name="correo" required autocomplete="username"></div>
+   <div class="field"><label>CORREO ADMINISTRATIVO</label><input type="email" name="correo" value="admin@gmail.com" required autocomplete="username"></div>
    <div class="field"><label>CONTRASEÑA</label><input type="password" name="contrasena" minlength="8" required autocomplete="new-password"></div>
    <div class="field"><label>CONFIRMAR CONTRASEÑA</label><input type="password" name="confirmar_contrasena" minlength="8" required autocomplete="new-password"></div>
    <button name="crear_admin_inicial">Crear administrador y entrar</button>
@@ -153,13 +153,13 @@ if (isset($_GET["logout"])) {
   <form method="POST">
    <?= csrfInput() ?>
    <input type="hidden" name="next" value="<?= htmlspecialchars($next,ENT_QUOTES,"UTF-8") ?>">
-   <div class="field"><label>CORREO</label><input type="email" name="correo" required autocomplete="username"></div>
+   <div class="field"><label>CORREO</label><input type="email" name="correo" value="admin@gmail.com" required autocomplete="username"></div>
    <div class="field"><label>CONTRASEÑA</label><input type="password" name="contrasena" required autocomplete="current-password"></div>
    <button name="iniciar_admin">Iniciar sesión</button>
   </form>
  <?php endif; ?>
 
- <div class="secure">Sesión protegida · CSRF · Roles administrativos</div>
+ <div class="secure">Cuenta compartida con el APK conectado a PHP/MySQL · Contraseñas protegidas · CSRF</div>
 </div>
 </body>
 </html>
