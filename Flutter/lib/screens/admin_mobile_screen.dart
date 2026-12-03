@@ -22,6 +22,7 @@ import '../widgets/product_image.dart';
 import 'admin_mobile_forms.dart';
 import 'admin_mobile_purchase_form.dart';
 import 'admin_mobile_order_form.dart';
+import 'admin_offline_login_screen.dart';
 
 class AdminMobileApi {
   static const keyToken = 'adm_token';
@@ -253,8 +254,9 @@ class AdminMobileLoginScreen extends StatefulWidget {
 }
 
 class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
-  final correo = TextEditingController();
+  final correo = TextEditingController(text: 'admin@gmail.com');
   final clave = TextEditingController();
+  final direccionServidor = TextEditingController();
   bool procesando = false;
   bool ocultar = true;
 
@@ -262,6 +264,7 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
   void dispose() {
     correo.dispose();
     clave.dispose();
+    direccionServidor.dispose();
     super.dispose();
   }
 
@@ -273,10 +276,36 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
       return;
     }
     setState(() => procesando = true);
+    final anterior = ApiService.baseUrl;
+    var cambiado = false;
     try {
+      if (ApiService.requiereConfigurarServidorEnAndroid) {
+        final normalizada = ApiServerAddress.normalizar(direccionServidor.text);
+        if (normalizada.isEmpty) {
+          throw StateError('Para entrar al dashboard PHP/MySQL se necesita '
+              'la dirección HTTPS del servidor. No sirve localhost.');
+        }
+        final uri = Uri.parse(normalizada);
+        final host = uri.host.toLowerCase();
+        final privada = host.startsWith('192.168.') || host.startsWith('10.') ||
+            RegExp(r'^172\.(1[6-9]|2[0-9]|3[01])\.').hasMatch(host);
+        if (uri.scheme != 'https' && !privada) {
+          throw StateError('Fuera de una red privada, el servidor debe usar HTTPS.');
+        }
+        ApiService.configurarServidor(normalizada);
+        cambiado = true;
+        await ApiService.comprobarConexionBackend();
+      }
       await AdminMobileApi.ingresar(correo.text, clave.text);
+      if (cambiado) {
+        await LocalStore.saveApiBaseUrl(ApiService.baseUrl);
+      }
       if (mounted) widget.onAuthenticated();
     } catch (e) {
+      if (cambiado) {
+        await AdminMobileApi.limpiar();
+        ApiService.configurarServidor(anterior);
+      }
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))));
     } finally {
@@ -298,8 +327,23 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
           const SizedBox(height: 12),
-          Text('Usa tu cuenta del dashboard PHP.\nServidor: ' +
-              ApiService.baseUrl, textAlign: TextAlign.center),
+          Text(ApiService.requiereConfigurarServidorEnAndroid
+              ? 'Inicia sesión con la cuenta registrada en el dashboard PHP. '
+                'Necesitas que MySQL esté disponible en un servidor.'
+              : 'Cuenta del dashboard PHP/MySQL',
+              textAlign: TextAlign.center),
+          if (ApiService.requiereConfigurarServidorEnAndroid) ...[
+            const SizedBox(height: 18),
+            TextField(
+              controller: direccionServidor,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Dirección de tu servidor PHP',
+                hintText: 'https://tu-dominio.com/dorada_api',
+                prefixIcon: Icon(Icons.language_outlined),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           TextField(controller: correo,
               keyboardType: TextInputType.emailAddress,
@@ -324,6 +368,21 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
           const Text('Acceso exclusivo a Administrador, Vendedor y Almacén.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, fontSize: 12)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: procesando ? null : () {
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const AdminOfflineLoginScreen(),
+              ));
+            },
+            icon: const Icon(Icons.phone_android_outlined),
+            label: const Text('Administrar sin internet · SQLite'),
+          ),
+          const SizedBox(height: 8),
+          const Text('El modo sin internet utiliza datos propios del '
+              'teléfono; no son las tablas MySQL del dashboard PHP.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted, fontSize: 11)),
         ]),
       ),
     )),
