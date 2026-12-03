@@ -552,15 +552,21 @@ def probar_dashboard_admin(id_pedido, id_usuario, token, id_producto, stock_orig
     match = re.search(r'name="csrf_token" value="([a-f0-9]{64})"', inicio)
     assert match, "No se encontró el token CSRF del formulario administrativo"
     csrf = match.group(1)
+    assert 'value="admin@gmail.com"' in inicio, (
+        "El correo del dashboard PHP no coincide con el del acceso Android"
+    )
+    assert 'value="12345678"' not in inicio, (
+        "Nunca publicar ni rellenar una contraseña administrativa en HTML"
+    )
 
     # Primera instalación: crear un administrador desde el formulario real.
-    correo_admin_movil = f"admin-{uuid4().hex[:10]}@example.test"
+    correo_admin_movil = "admin@gmail.com"
     creada = admin_page(navegador, "admin_login.php", form={
         "csrf_token": csrf, "crear_admin_inicial": "1",
         "nombres": "Administración", "apellidos": "Pruebas",
         "correo": correo_admin_movil,
-        "contrasena": "ClaveAdmin_2026",
-        "confirmar_contrasena": "ClaveAdmin_2026",
+        "contrasena": "12345678",
+        "confirmar_contrasena": "12345678",
     })
     assert "YP-45678123" in creada, "No se muestra la referencia en pagos administrativos"
 
@@ -570,7 +576,7 @@ def probar_dashboard_admin(id_pedido, id_usuario, token, id_producto, stock_orig
                status=401)["estado"] is False, "Un cliente no puede ser admin"
     acceso_movil = api("admin_movil.php", method="POST", body={
         "accion": "login", "correo": correo_admin_movil,
-        "contrasena": "ClaveAdmin_2026"
+        "contrasena": "12345678"
     })
     token_admin = acceso_movil["token"]
     assert len(token_admin) == 64
