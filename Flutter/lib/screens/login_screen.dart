@@ -7,8 +7,6 @@ import '../services/local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_motion.dart';
 import 'register_screen.dart';
-import 'admin_mobile_screen.dart';
-import 'admin_offline_login_screen.dart';
 import 'local_customer_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -137,29 +135,6 @@ class _LoginScreenState extends State<LoginScreen> {
     // El comprador pudo configurar MySQL durante la sesión local.
     // Actualizar el destino de los botones al volver al login.
     if (mounted) setState(() {});
-  }
-
-  Future<void> _openAdmin() async {
-    if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => const AdminOfflineLoginScreen(),
-    ));
-  }
-
-  Future<void> _openAdminServidor() async {
-    if (ApiService.requiereConfigurarServidorEnAndroid) {
-      await _configurarServidor();
-      if (ApiService.requiereConfigurarServidorEnAndroid || !mounted) return;
-    }
-    if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => AdminMobileLoginScreen(
-        onAuthenticated: () {
-          Navigator.of(context).pop();
-          widget.onAdminAuthenticated?.call();
-        },
-      ),
-    ));
   }
 
   Future<void> _openRegister() async {
@@ -607,22 +582,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 const SizedBox(height: 4),
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      _usaCuentaLocal
-                          ? 'SIN SERVIDOR: esta cuenta será local (SQLite). '
-                              'No se enviará a MySQL.'
-                          : 'SERVIDOR CONFIGURADO: la cuenta usará PHP/MySQL.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.muted,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
                 SizedBox(
                   height: 57,
                   child: FilledButton(
@@ -724,60 +683,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: TextStyle(fontWeight: FontWeight.w900),
                     ),
                   ),
-                ),
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
-                  const SizedBox(height: 11),
-                  SizedBox(
-                    height: 51,
-                    child: FilledButton.icon(
-                      onPressed: _loading
-                          ? null
-                          : (_usaCuentaLocal
-                              ? _loginServidor
-                              : () => _openClienteLocal()),
-                      icon: Icon(_usaCuentaLocal
-                          ? Icons.cloud_outlined
-                          : Icons.offline_bolt_outlined),
-                      label: Text(_usaCuentaLocal
-                          ? 'Conectar cuenta a MySQL'
-                          : 'Entrar sin conexión · SQLite'),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 11),
-                SizedBox(
-                  height: 51,
-                  child: OutlinedButton.icon(
-                    onPressed: _loading
-                        ? null
-                        : (_usaCuentaLocal ? _openAdmin : _openAdminServidor),
-                    icon: Icon(_usaCuentaLocal
-                        ? Icons.phone_android_rounded
-                        : Icons.admin_panel_settings_outlined),
-                    label: Text(_usaCuentaLocal
-                        ? 'Dashboard local · SQLite'
-                        : 'Dashboard conectado · MySQL'),
-                  ),
-                ),
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: _loading
-                        ? null
-                        : (_usaCuentaLocal ? _openAdminServidor : _openAdmin),
-                    icon: Icon(_usaCuentaLocal
-                        ? Icons.cloud_outlined
-                        : Icons.phone_android_rounded, size: 17),
-                    label: Text(_usaCuentaLocal
-                        ? 'Conectar dashboard a MySQL'
-                        : 'Dashboard sin conexión · SQLite'),
-                  ),
-                ],
-                const SizedBox(height: 5),
-                TextButton.icon(
-                  onPressed: _configurarServidor,
-                  icon: const Icon(Icons.settings_ethernet_rounded, size: 17),
-                  label: const Text('Configurar conexión con PHP'),
                 ),
               ],
             ),
