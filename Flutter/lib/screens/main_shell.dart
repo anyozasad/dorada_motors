@@ -8,7 +8,6 @@ import '../data/productos_data.dart';
 import '../services/offline_store.dart';
 import '../services/offline_actions.dart';
 import '../services/api_service.dart';
-import '../services/api_server_address.dart';
 import '../services/local_store.dart';
 import '../services/product_image_url.dart';
 import '../theme/app_theme.dart';
@@ -21,8 +20,6 @@ import 'sync_center_screen.dart';
 import 'direcciones_screen.dart';
 import 'cuenta_screen.dart';
 import 'soporte_screen.dart';
-import 'admin_mobile_screen.dart';
-import 'admin_offline_login_screen.dart';
 
 class MainShell extends StatefulWidget {
   final bool isGuest;
@@ -740,196 +737,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           .compareTo(_normalizarBusqueda(b.nombre)));
     }
     return encontrados;
-  }
-
-  /// El acceso del personal se mantiene fuera del login de compradores.
-  /// La administración local y el dashboard PHP tienen claves distintas.
-  Future<void> _abrirAccesoAdministrativo() async {
-    if (!mounted) return;
-    final opcion = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Acceso del personal',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 6),
-              const Text('Elige dónde administrar Dorada Motors.',
-                style: TextStyle(color: AppColors.muted)),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(Icons.phone_android_outlined),
-                title: const Text('Administración en este celular'),
-                subtitle: const Text('Acceso local sin internet · SQLite'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.pop(sheetContext, 'local'),
-              ),
-              const Divider(height: 12),
-              ListTile(
-                leading: const Icon(Icons.dns_outlined),
-                title: const Text('Administración del servidor'),
-                subtitle: const Text('Cuenta administrativa de PHP/MySQL'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.pop(sheetContext, 'servidor'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || opcion == null) return;
-
-    if (opcion == 'local') {
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => const AdminOfflineLoginScreen(),
-      ));
-      return;
-    }
-    if (opcion == 'servidor') {
-      if (ApiService.requiereConfigurarServidorEnAndroid) {
-        _message('Primero configura la dirección del servidor PHP '
-            'en Perfil → Ajustes de conexión.');
-        return;
-      }
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (loginContext) => AdminMobileLoginScreen(
-          onAuthenticated: () {
-            Navigator.of(loginContext).pop();
-            widget.onProfileUpdated();
-          },
-        ),
-      ));
-    }
-  }
-
-  Future<void> _configurarConexion() async {
-    final personalizada = await LocalStore.getApiBaseUrl();
-    if (!mounted) return;
-    var direccionIngresada = personalizada?.isNotEmpty == true
-        ? personalizada!
-        : (ApiService.requiereConfigurarServidorEnAndroid
-            ? ''
-            : ApiService.baseUrl);
-    final nuevaUrl = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Configuración de conexión'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Escribe la IP Wi-Fi de tu PC con XAMPP (ej. 192.168.1.10) '
-              'o la URL HTTPS de la instalación de Dorada Motors '
-              '(ej. https://tu-dominio.com/tec/dorada_api).',
-              style: TextStyle(color: AppColors.muted, fontSize: 13),
-            ),
-            const SizedBox(height: 15),
-            TextFormField(
-              initialValue: direccionIngresada,
-              onChanged: (valor) => direccionIngresada = valor,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Servidor PHP',
-                prefixIcon: Icon(Icons.dns_outlined),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, ''),
-            child: const Text('Restablecer'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, direccionIngresada.trim()),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-
-    if (!mounted || nuevaUrl == null) return;
-    late final String valor;
-    try {
-      valor = ApiServerAddress.normalizar(nuevaUrl);
-    } on FormatException catch (e) {
-      _message(e.message);
-      return;
-    }
-
-    // Evitar cambiar de servidor dejando registros locales sin destino.
-    if (!widget.isGuest && valor != ApiService.baseUrl) {
-      final usuario = await _idCliente();
-      final restantes = await OfflineActions.pendientes();
-      final carrito = await OfflineStore.carritoPendiente(usuario);
-      final favoritos = await OfflineStore.favoritosPendientes(usuario);
-      if (restantes > 0 || carrito.isNotEmpty || favoritos.isNotEmpty) {
-        if (mounted) {
-          _message('Hay datos pendientes del servidor actual. '
-              'Entra en Perfil → Sincronización para enviarlos o revisarlos '
-              'antes de cambiar de servidor.');
-        }
-        return;
-      }
-    }
-
-    // Primero comprobar la API y el usuario ANTES de guardar el cambio:
-    // dos servidores Dorada Motors pueden tener cuentas y carritos distintos.
-    final servidorAnterior = await LocalStore.getApiBaseUrl();
-    final direccionAnterior = ApiService.baseUrl;
-    final cambioDeServidor = valor != direccionAnterior;
-    ApiService.configurarServidor(valor);
-    try {
-      await ApiService.comprobarConexionBackend();
-      await ApiService.obtenerProductos();
-
-      if (cambioDeServidor && !widget.isGuest) {
-        final sesionVigente = await ApiService.verificarSesion();
-        if (sesionVigente == null) {
-          throw Exception('No se pudo validar tu cuenta en el nuevo servidor. '
-              'Comprueba la conexión e inténtalo otra vez.');
-        }
-        if (sesionVigente == false) {
-          // El servidor nuevo es válido pero no reconoce la sesión anterior.
-          // No mostrar compras o favoritos de otra base de datos.
-          final idAnterior = await _idCliente();
-          // Limpiar la cuenta del servidor ANTIGUO, no la misma ID
-          // numérica que pudiera existir en el servidor nuevo.
-          ApiService.configurarServidor(direccionAnterior);
-          await OfflineActions.limpiarCuentaLocal();
-          ApiService.configurarServidor(valor);
-          await LocalStore.clearUserShoppingCache(idAnterior);
-          await LocalStore.logout();
-          await LocalStore.clearCart();
-          await LocalStore.saveFavorites(<int>{});
-          await LocalStore.saveApiBaseUrl(valor);
-          if (!mounted) return;
-          _message('Servidor actualizado. Inicia sesión con tu cuenta '
-              'de este servidor para ver tus compras.');
-          widget.onLoginRequested();
-          return;
-        }
-      }
-      await LocalStore.saveApiBaseUrl(valor);
-      if (!mounted) return;
-      _message('Conexión verificada. Catálogo sincronizado con MySQL.');
-      await _loadCatalogoApi();
-      if (!widget.isGuest) await _loadLocalData();
-    } catch (e) {
-      ApiService.configurarServidor(servidorAnterior);
-      if (!mounted) return;
-      _message('No se guardó la dirección: el servidor no respondió correctamente. '
-          '${e.toString().replaceFirst('Exception: ', '')}');
-    }
   }
 
   void _message(String text) {
@@ -2313,7 +2120,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         icon: Icons.person_outline_rounded,
         title: 'Tu cuenta Dorada Motors',
         text: 'Inicia sesión para acceder a pedidos, datos y opciones personales.',
-        mostrarAccesoPersonal: true,
       );
     }
 
@@ -2390,9 +2196,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           _profileOption(Icons.help_outline_rounded, 'Ayuda y soporte', 'Envía consultas y revisa sus respuestas', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const SoporteScreen()));
           }),
-          _profileOption(Icons.settings_outlined, 'Configuración', 'Configura la conexión con el servidor PHP', _configurarConexion),
-          _profileOption(Icons.admin_panel_settings_outlined, 'Acceso del personal',
-            'Administración local o servidor', _abrirAccesoAdministrativo),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
@@ -2442,7 +2245,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   Widget _accountRequiredPage({required IconData icon, required String title,
-      required String text, bool mostrarAccesoPersonal = false}) {
+      required String text}) {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -2481,20 +2284,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                if (mostrarAccesoPersonal) ...[
-                  const SizedBox(height: 18),
-                  OutlinedButton.icon(
-                    onPressed: _abrirAccesoAdministrativo,
-                    icon: const Icon(Icons.admin_panel_settings_outlined),
-                    label: const Text('Acceso del personal'),
-                  ),
-                  const SizedBox(height: 5),
-                  TextButton.icon(
-                    onPressed: _configurarConexion,
-                    icon: const Icon(Icons.settings_ethernet_outlined, size: 18),
-                    label: const Text('Ajustes de conexión'),
-                  ),
-                ],
               ],
             ),
           ),
