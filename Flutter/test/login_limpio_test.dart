@@ -16,8 +16,9 @@ void main() {
     expect(find.text('INICIAR SESIÓN'), findsOneWidget);
     expect(find.text('Crear cuenta'), findsOneWidget);
     expect(find.text('Continuar como invitado'), findsOneWidget);
+    expect(find.text('Acceso del personal'), findsOneWidget);
 
-    // Acceso de personal y ajustes se encuentran en Perfil, no aquí.
+    // El ingreso del personal va en login, sin ajustes técnicos adicionales.
     for (final etiqueta in <String>[
       'Conectar cuenta a MySQL',
       'Entrar sin conexión · SQLite',
@@ -26,7 +27,6 @@ void main() {
       'Conectar dashboard a MySQL',
       'Dashboard sin conexión · SQLite',
       'Configurar conexión con PHP',
-      'Acceso del personal',
       'SIN SERVIDOR',
     ]) {
       expect(find.textContaining(etiqueta), findsNothing,
