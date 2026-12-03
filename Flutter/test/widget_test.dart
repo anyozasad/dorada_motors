@@ -39,31 +39,26 @@ void main() {
     expect(find.text('Mínimo 8 caracteres.'), findsOneWidget);
   });
 
-  testWidgets('Se puede configurar el servidor PHP antes de iniciar sesión', (tester) async {
+  testWidgets('Acceso del personal abre login del mismo administrador PHP',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const DoradaMotorsApp());
     await tester.pumpAndSettle();
 
-    // La pantalla de acceso del comprador ya no muestra opciones técnicas.
-    expect(find.text('Configurar conexión con PHP'), findsNothing);
-    await tester.ensureVisible(find.text('Continuar como invitado'));
-    await tester.tap(find.text('Continuar como invitado'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Perfil'));
+    expect(find.text('Ajustes de conexión'), findsNothing);
+    await tester.ensureVisible(find.text('Acceso del personal'));
+    await tester.tap(find.text('Acceso del personal'));
     await tester.pumpAndSettle();
 
-    final enlace = find.text('Ajustes de conexión');
-    await tester.ensureVisible(enlace);
-    await tester.tap(enlace);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Configuración de conexión'), findsOneWidget);
-    await tester.enterText(
-        find.byType(TextFormField).last, 'http://192.168.1.10/login.php');
-    await tester.tap(find.text('Guardar'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Escribe la dirección de la carpeta dorada_api, no una página PHP.'), findsOneWidget);
+    expect(find.text('Acceso administrador'), findsOneWidget);
+    expect(find.text('Dashboard Dorada Motors'), findsOneWidget);
+    final email = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.labelText == 'Correo');
+    expect(email, findsOneWidget);
+    expect(tester.widget<TextField>(email).controller?.text, 'admin@gmail.com');
+    // El cliente no debe recibir una contraseña administrativa visible.
+    expect(find.text('12345678'), findsNothing);
+    expect(find.text('Administrar sin internet · SQLite'), findsOneWidget);
   });
 
   testWidgets('Los botones Favoritos y Perfil de invitado llevan al inicio de sesión',
@@ -96,15 +91,8 @@ void main() {
     await tester.tap(find.text('Perfil'));
     await tester.pump(const Duration(milliseconds: 850));
     expect(find.text('Tu cuenta Dorada Motors'), findsOneWidget);
-    // El administrador se abre desde Perfil, no desde el login público.
-    await tester.ensureVisible(find.text('Acceso del personal'));
-    await tester.tap(find.text('Acceso del personal'));
-    await tester.pumpAndSettle();
-    expect(find.text('Administración en este celular'), findsOneWidget);
-    expect(find.text('Administración del servidor'), findsOneWidget);
-    // La hoja modal no tiene botón de retroceso: tocar fuera la cierra.
-    await tester.tapAt(const Offset(10, 30));
-    await tester.pumpAndSettle();
+    expect(find.text('Acceso del personal'), findsNothing);
+    expect(find.text('Ajustes de conexión'), findsNothing);
     await tester.ensureVisible(find.text('Iniciar sesión / Registrarme').last);
     await tester.tap(find.text('Iniciar sesión / Registrarme').last);
     expect(abrirLogin, isTrue);
