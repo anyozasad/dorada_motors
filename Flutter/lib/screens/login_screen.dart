@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../widgets/ui_motion.dart';
 import 'register_screen.dart';
 import 'local_customer_screen.dart';
+import 'admin_mobile_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback onAuthenticated;
@@ -135,6 +136,18 @@ class _LoginScreenState extends State<LoginScreen> {
     // El comprador pudo configurar MySQL durante la sesión local.
     // Actualizar el destino de los botones al volver al login.
     if (mounted) setState(() {});
+  }
+
+  Future<void> _abrirAccesoPersonal() async {
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (loginContext) => AdminMobileLoginScreen(
+        onAuthenticated: () {
+          Navigator.of(loginContext).pop();
+          widget.onAdminAuthenticated?.call();
+        },
+      ),
+    ));
   }
 
   Future<void> _openRegister() async {
@@ -682,6 +695,24 @@ class _LoginScreenState extends State<LoginScreen> {
                       'Continuar como invitado',
                       style: TextStyle(fontWeight: FontWeight.w900),
                     ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    onPressed: _loading ? null : _abrirAccesoPersonal,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.navy,
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: AppColors.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(17),
+                      ),
+                    ),
+                    icon: const Icon(Icons.admin_panel_settings_outlined),
+                    label: const Text('Acceso del personal',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
                   ),
                 ),
               ],
