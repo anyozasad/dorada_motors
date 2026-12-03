@@ -44,14 +44,22 @@ void main() {
     await tester.pumpWidget(const DoradaMotorsApp());
     await tester.pumpAndSettle();
 
-    final enlace = find.text('Configurar conexión con PHP');
+    // La pantalla de acceso del comprador ya no muestra opciones técnicas.
+    expect(find.text('Configurar conexión con PHP'), findsNothing);
+    await tester.tap(find.text('Continuar como invitado'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
+
+    final enlace = find.text('Ajustes de conexión');
     await tester.ensureVisible(enlace);
     await tester.tap(enlace);
     await tester.pumpAndSettle();
 
-    expect(find.text('Conectar con Dorada Motors'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, 'http://192.168.1.10/login.php');
-    await tester.tap(find.text('Probar conexión'));
+    expect(find.text('Configuración de conexión'), findsOneWidget);
+    await tester.enterText(
+        find.byType(TextFormField).last, 'http://192.168.1.10/login.php');
+    await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
 
     expect(find.text('Escribe la dirección de la carpeta dorada_api, no una página PHP.'), findsOneWidget);
@@ -87,6 +95,14 @@ void main() {
     await tester.tap(find.text('Perfil'));
     await tester.pump(const Duration(milliseconds: 850));
     expect(find.text('Tu cuenta Dorada Motors'), findsOneWidget);
+    // El administrador se abre desde Perfil, no desde el login público.
+    await tester.ensureVisible(find.text('Acceso del personal'));
+    await tester.tap(find.text('Acceso del personal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Administración en este celular'), findsOneWidget);
+    expect(find.text('Administración del servidor'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Iniciar sesión / Registrarme').last);
     expect(abrirLogin, isTrue);
   });
