@@ -16,9 +16,11 @@ void main() {
     expect(find.text('INICIAR SESIÓN'), findsOneWidget);
     expect(find.text('Crear cuenta'), findsOneWidget);
     expect(find.text('Continuar como invitado'), findsOneWidget);
-    expect(find.text('Acceso del personal'), findsOneWidget);
+    expect(find.text('Acceso del personal'), findsNothing);
+    expect(find.text('Un solo acceso para clientes y administradores.'),
+        findsOneWidget);
 
-    // El ingreso del personal va en login, sin ajustes técnicos adicionales.
+    // Las credenciales del mismo formulario se validan según el rol.
     for (final etiqueta in <String>[
       'Conectar cuenta a MySQL',
       'Entrar sin conexión · SQLite',
