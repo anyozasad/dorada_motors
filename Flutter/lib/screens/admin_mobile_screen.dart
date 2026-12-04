@@ -654,8 +654,9 @@ class _AdminMobileDashboardScreenState
         setState(() => respaldoEstado =
             'Respaldo confirmado en MySQL');
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Copia comercial guardada y verificada en MySQL. '
-              'El catálogo operativo remoto sigue independiente.')));
+          content: Text('Copia confirmada en MySQL. '
+              'Puedes verla en Dashboard PHP → Datos del celular. '
+              'Las tablas operativas siguen independientes.')));
       }
     } catch (e) {
       if (!conectado) ApiService.configurarServidor(anterior);
