@@ -45,6 +45,29 @@ jobs:
           print("OK: identidad web y reglas de protección de archivos")
           PY
 
+  hosting:
+    name: PHP public-hosting container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar servidor PHP/Apache para alojamiento público
+        run: docker build -t dorada-php-ci -f Dockerfile .
+      - name: Verificar puerto HTTP, extensión MySQL y protección SQL
+        run: |
+          docker run --rm dorada-php-ci php -r 'if (!extension_loaded("mysqli")) exit(1); echo "mysqli OK\\n";'
+          docker run -d --name dorada-http-ci -e PORT=8080 -p 8088:8080 dorada-php-ci
+          trap 'docker rm -f dorada-http-ci >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 15); do
+            status=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8088/ || true)
+            [ "$status" = 302 ] && break
+            sleep 1
+          done
+          [ "$status" = 302 ] || { docker logs dorada-http-ci; exit 1; }
+          protegido=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8088/dorada_api/dorada_motors.sql)
+          [ "$protegido" = 403 ] || {
+            echo "El SQL es accesible: HTTP $protegido"; exit 1;
+          }
+
   flutter:
     name: Flutter analyze and tests
     runs-on: ubuntu-latest
