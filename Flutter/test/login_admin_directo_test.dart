@@ -50,6 +50,10 @@ void main() {
     expect(find.byType(AdminMobileDashboardScreen), findsOneWidget);
     expect(find.textContaining('SQLite local'), findsWidgets);
     expect(tester.takeException(), isNull);
+    // Cerrar la ruta para completar el Future del login antes del tearDown.
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byType(AdminMobileDashboardScreen), findsNothing);
   });
 
   testWidgets('primera entrada de administrador explica diferencia entre '
@@ -78,5 +82,8 @@ void main() {
         isTrue);
     expect(find.byType(AdminMobileDashboardScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byType(AdminMobileDashboardScreen), findsNothing);
   });
 }
