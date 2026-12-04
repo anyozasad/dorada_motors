@@ -117,6 +117,8 @@ class _LoginScreenState extends State<LoginScreen> {
             'La cuenta PHP usa una base de datos diferente.');
       }
       if (!mounted) return;
+      // Al cerrar el dashboard no dejar la contraseña lista para reingresar.
+      _passwordController.clear();
       setState(() => _loading = false);
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => AdminMobileDashboardScreen(
@@ -206,6 +208,20 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
+      // Si el servidor PHP falla, permitir acceder a la caja local
+      // ÚNICAMENTE si la contraseña SQLite del celular es válida.
+      // No fingir que la base remota y SQLite son la misma instalación.
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          _emailController.text.trim().toLowerCase() == 'admin@gmail.com' &&
+          ApiService.esErrorConexion(e)) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No hay conexión con PHP/MySQL. '
+              'Puedes usar el administrador local SQLite.'),
+        ));
+        await _loginAdministradorLocal(_passwordController.text);
+        return;
+      }
       final mensaje = e.toString().replaceFirst('Exception: ', '');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(mensaje)),
