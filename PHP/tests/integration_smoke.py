@@ -324,6 +324,9 @@ def probar_revocacion_de_personal(navegador_admin, csrf):
     assert "Dashboard" in acceso or "Panel" in acceso
     assert isinstance(admin_api(navegador_vendedor, "pagos.php"), list)
     form_vendedor=admin_page(navegador_vendedor, "dashboard.php")
+    assert 'id="respaldo-celular"' not in form_vendedor, (
+        "Las copias privadas del administrador no deben verse por Vendedor"
+    )
     csrf_vendedor=re.search(r'name="csrf_token" value="([a-f0-9]{64})"',form_vendedor)
     assert csrf_vendedor
     token_vendedor=csrf_vendedor.group(1)
@@ -617,6 +620,16 @@ def probar_dashboard_admin(id_pedido, id_usuario, token, id_producto, stock_orig
     assert len(respaldos) == 1, respaldos
     assert respaldos[0]["dispositivo"] == dispositivo
     assert respaldos[0]["checksum"] == guardado["checksum"]
+
+    # El administrador PHP puede ver la copia recibida, sin sobrescribir
+    # productos, ventas ni el stock operativo del servidor.
+    pantalla_copias = admin_page(navegador, "dashboard.php")
+    assert 'id="respaldo-celular"' in pantalla_copias
+    assert 'id="tablaRespaldosCelular"' in pantalla_copias
+    assert "Copias guardadas desde el APK" in pantalla_copias
+    assert "Últimos pedidos locales" in pantalla_copias
+    assert "#2991" in pantalla_copias
+    assert "S/ 34.50" in pantalla_copias
     rechazado = api("admin_movil.php", method="POST",
                     token=token_admin, status=422,
                     body={**copia, "respaldo": {
