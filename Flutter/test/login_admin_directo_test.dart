@@ -28,18 +28,23 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(MaterialApp(
-      home: LoginScreen(onAuthenticated: () {}, onGuest: () {}),
-    ));
-    await tester.pump(const Duration(milliseconds: 700));
+    try {
+      await tester.pumpWidget(MaterialApp(
+        home: LoginScreen(onAuthenticated: () {}, onGuest: () {}),
+      ));
+      await tester.pump(const Duration(milliseconds: 700));
 
-    expect(find.text('INICIAR SESIÓN'), findsOneWidget);
-    expect(find.text('Acceso del personal'), findsNothing);
-    expect(find.text('Ajustes de conexión'), findsNothing);
-    expect(find.text('Un solo acceso para clientes y administradores.'),
-        findsOneWidget);
-    expect(find.byType(TextField), findsNWidgets(2));
-    expect(tester.takeException(), isNull);
+      expect(find.text('INICIAR SESIÓN'), findsOneWidget);
+      expect(find.text('Acceso del personal'), findsNothing);
+      expect(find.text('Ajustes de conexión'), findsNothing);
+      expect(find.text('Un solo acceso para clientes y administradores.'),
+          findsOneWidget);
+      expect(find.byType(TextField), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    } finally {
+      // Flutter exige restaurar esta variable ANTES de cerrar el testWidget.
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   test('Contraseña del dashboard local se verifica en SQLite, nunca '
