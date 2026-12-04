@@ -1,0 +1,13 @@
+.git
+.github
+Flutter
+PHP/tests
+**/node_modules
+**/.env
+**/.env.*
+**/*.db
+**/*.sqlite
+**/*.log
+**/*.bak
+**/*.zip
+**/*.apk
