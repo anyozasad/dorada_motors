@@ -39,26 +39,20 @@ void main() {
     expect(find.text('Mínimo 8 caracteres.'), findsOneWidget);
   });
 
-  testWidgets('Acceso del personal abre login del mismo administrador PHP',
+  testWidgets('Login principal permite ingresar al administrador sin otro formulario',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const DoradaMotorsApp());
     await tester.pumpAndSettle();
 
+    expect(find.text('INICIAR SESIÓN'), findsOneWidget);
+    expect(find.text('Un solo acceso para clientes y administradores.'),
+        findsOneWidget);
+    expect(find.text('Acceso del personal'), findsNothing);
     expect(find.text('Ajustes de conexión'), findsNothing);
-    await tester.ensureVisible(find.text('Acceso del personal'));
-    await tester.tap(find.text('Acceso del personal'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Acceso administrador'), findsOneWidget);
-    expect(find.text('Dashboard Dorada Motors'), findsOneWidget);
-    final email = find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.labelText == 'Correo');
-    expect(email, findsOneWidget);
-    expect(tester.widget<TextField>(email).controller?.text, 'admin@gmail.com');
-    // El cliente no debe recibir una contraseña administrativa visible.
+    expect(find.text('Administrar sin internet · SQLite'), findsNothing);
     expect(find.text('12345678'), findsNothing);
-    expect(find.text('Administrar sin internet · SQLite'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
   });
 
   testWidgets('Los botones Favoritos y Perfil de invitado llevan al inicio de sesión',
