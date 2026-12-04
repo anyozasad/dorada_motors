@@ -9,6 +9,7 @@ import '../widgets/ui_motion.dart';
 import 'register_screen.dart';
 import 'local_customer_screen.dart';
 import 'admin_mobile_screen.dart';
+import '../services/admin_offline_repository.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback onAuthenticated;
@@ -46,21 +47,88 @@ class _LoginScreenState extends State<LoginScreen> {
       defaultTargetPlatform == TargetPlatform.android &&
       ApiService.requiereConfigurarServidorEnAndroid;
 
+  /// El formulario público es el mismo para compradores y administradores.
+  /// El acceso a cada dashboard siempre verifica credenciales reales.
   Future<void> _login() async {
-    if (_usaCuentaLocal) {
-      if (_emailController.text.trim().isEmpty || _passwordController.text.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Completa correo y contraseña.')),
-        );
-        return;
-      }
-      await _openClienteLocal(
-        correoInicial: _emailController.text,
-        claveInicial: _passwordController.text,
+    if (_loading) return;
+    final correo = _emailController.text.trim().toLowerCase();
+    final clave = _passwordController.text;
+    if (correo.isEmpty || clave.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Completa correo y contraseña.')),
       );
       return;
     }
+    if (_usaCuentaLocal) {
+      if (correo == 'admin@gmail.com') {
+        await _loginAdministradorLocal(clave);
+      } else {
+        await _openClienteLocal(correoInicial: correo, claveInicial: clave);
+      }
+      return;
+    }
     await _loginServidor();
+  }
+
+  Future<void> _loginAdministradorLocal(String clave) async {
+    if (!mounted) return;
+    setState(() => _loading = true);
+    try {
+      final existe = await AdminOfflineRepository.estaConfigurado();
+      if (!mounted) return;
+      if (!existe) {
+        setState(() => _loading = false);
+        final opcion = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Primer ingreso como administrador'),
+            content: const Text('Para abrir el mismo dashboard PHP/MySQL '
+                'necesitas conectar su servidor. También puedes crear un '
+                'acceso local en este teléfono, que guarda los datos '
+                'exclusivamente en SQLite. Son bases independientes.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancelar')),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'php'),
+                child: const Text('Conectar PHP')),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, 'local'),
+                child: const Text('Crear acceso local')),
+            ],
+          ),
+        );
+        if (!mounted || opcion == null) return;
+        if (opcion == 'php') {
+          await _configurarServidor();
+          if (!ApiService.requiereConfigurarServidorEnAndroid && mounted) {
+            await _loginServidor();
+          }
+          return;
+        }
+        if (clave.length < 8) {
+          throw StateError('La contraseña local debe tener 8 caracteres o más.');
+        }
+        setState(() => _loading = true);
+        await AdminOfflineRepository.crearAcceso(clave);
+      } else if (!await AdminOfflineRepository.comprobarAcceso(clave)) {
+        throw StateError('Contraseña del administrador local incorrecta. '
+            'La cuenta PHP usa una base de datos diferente.');
+      }
+      if (!mounted) return;
+      setState(() => _loading = false);
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => AdminMobileDashboardScreen(
+          modoLocal: true, onLogout: () {},
+        ),
+      ));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _loginServidor() async {
@@ -79,6 +147,28 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
 
     try {
+      // Probar primero permisos del personal en PHP. El endpoint comprueba
+      // rol y hash de contraseña; nunca basta con reconocer un correo.
+      // Un 401 solo significa que no es una cuenta del personal: seguir
+      // con el login del comprador sin mostrar otra pantalla.
+      try {
+        await AdminMobileApi.ingresar(
+          _emailController.text.trim(), _passwordController.text);
+        if (!mounted) return;
+        setState(() => _loading = false);
+        if (widget.onAdminAuthenticated != null) {
+          widget.onAdminAuthenticated!();
+        } else {
+          await Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => AdminMobileDashboardScreen(onLogout: () {
+              Navigator.of(context).pop();
+            }),
+          ));
+        }
+        return;
+      } on AdminMobileUnauthorized {
+        // No es cuenta administrativa; verificar ahora si es comprador.
+      }
       final response = await ApiService.iniciarSesion(
         correo: _emailController.text,
         contrasena: _passwordController.text,
@@ -136,18 +226,6 @@ class _LoginScreenState extends State<LoginScreen> {
     // El comprador pudo configurar MySQL durante la sesión local.
     // Actualizar el destino de los botones al volver al login.
     if (mounted) setState(() {});
-  }
-
-  Future<void> _abrirAccesoPersonal() async {
-    if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (loginContext) => AdminMobileLoginScreen(
-        onAuthenticated: () {
-          Navigator.of(loginContext).pop();
-          widget.onAdminAuthenticated?.call();
-        },
-      ),
-    ));
   }
 
   Future<void> _openRegister() async {
@@ -539,7 +617,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 SizedBox(height: 6),
                 Text(
-                  'Ingresa a tu cuenta para continuar.',
+                  'Un solo acceso para clientes y administradores.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: AppColors.muted,
@@ -697,23 +775,23 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 52,
-                  child: OutlinedButton.icon(
-                    onPressed: _loading ? null : _abrirAccesoPersonal,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.navy,
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(17),
-                      ),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.verified_user_outlined,
+                      size: 16, color: AppColors.goldDark),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text('Tu cuenta determina el acceso al sistema',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.navySoft.withValues(alpha: .85),
+                        )),
                     ),
-                    icon: const Icon(Icons.admin_panel_settings_outlined),
-                    label: const Text('Acceso del personal',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
-                  ),
+                  ],
                 ),
               ],
             ),
