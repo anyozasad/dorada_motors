@@ -124,8 +124,11 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Bad state: ', '')),
+        ));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
