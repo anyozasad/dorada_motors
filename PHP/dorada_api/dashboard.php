@@ -3,6 +3,7 @@ require_once "conexion.php";
 require_once "auth_admin.php";
 require_once "empresa_config.php";
 require_once "dashboard_revision.php";
+require_once "dashboard_respaldo_local.php";
 
 requerirAdmin();
 
@@ -2055,6 +2056,12 @@ $clientes = $conexion->query("
     ORDER BY total_comprado DESC,u.id_usuario DESC
 ")->fetch_all(MYSQLI_ASSOC);
 
+// Solo el administrador principal puede ver sus copias móviles.
+$copiasCelular = rolActual() === "Administrador"
+    ? dashboardLeerRespaldosLocales(
+        $conexion, (int)(adminActual()["id_usuario"] ?? 0))
+    : [];
+
 $pedidoDetalle = null;
 $pedidoDetalleItems = [];
 if (isset($_GET["pedido_detalle"])) {
@@ -2678,6 +2685,11 @@ select:focus-visible,textarea:focus-visible{
   <?php if(puede("reportes")): ?>
   <a href="#reportes" class="nav-main"><span class="nav-icon">▥</span><span>Reportes</span></a>
   <?php endif; ?>
+  <?php if(rolActual()==="Administrador"): ?>
+  <a href="#respaldo-celular" class="nav-main">
+   <span class="nav-icon">▣</span><span>Datos del celular</span>
+  </a>
+  <?php endif; ?>
   <?php if(puede("configuracion")): ?>
   <a href="#configuracion" class="nav-main"><span class="nav-icon">⚙</span><span>Configuración</span></a>
   <?php endif; ?>
@@ -2839,6 +2851,77 @@ select:focus-visible,textarea:focus-visible{
  <?php endif; ?>
 </section>
 </div>
+
+<?php if(rolActual()==="Administrador"): ?>
+<section id="respaldo-celular" class="card page-panel">
+ <div class="section-intro">
+  <div>
+   <h2>Copias guardadas desde el APK</h2>
+   <p>Consulta los datos comerciales respaldados desde SQLite en MySQL.</p>
+  </div>
+  <span class="badge"><?= count($copiasCelular) ?> dispositivo(s)</span>
+ </div>
+ <div class="detail-card" style="margin-bottom:16px">
+  <strong>¿Qué datos muestra?</strong>
+  <p>Estos son respaldos verificados de la base SQLite del celular.
+   <b>No se mezclan automáticamente con las tablas operativas del dashboard PHP</b>:
+   sus productos, pedidos y stock conservan identificadores independientes.
+   No se transfieren contraseñas ni huellas de acceso.
+   Desde el APK, abre el administrador local y utiliza
+   «Respaldar datos SQLite en MySQL» cuando el servidor esté disponible.</p>
+ </div>
+ <?php if(!$copiasCelular): ?>
+  <div class="empty-state">Todavía no hay copias recibidas desde el celular.
+   El dashboard PHP sigue funcionando con sus propias tablas de MySQL.</div>
+ <?php else: ?>
+  <div class="table-wrap">
+   <table id="tablaRespaldosCelular">
+    <thead><tr>
+      <th>Celular</th><th>Último respaldo</th><th>Estado</th>
+      <th>Productos</th><th>Clientes</th><th>Pedidos</th>
+      <th>Pagos</th><th>Movimientos</th>
+    </tr></thead>
+    <tbody>
+     <?php foreach($copiasCelular as $copia): ?>
+     <tr>
+      <td><strong><?= h($copia["dispositivo"]) ?>…</strong></td>
+      <td><?= h($copia["fecha"]) ?></td>
+      <td><span class="status-pill <?= $copia["verificado"] ? "success" : "danger" ?>">
+        <?= $copia["verificado"] ? "Verificado" : "Integridad incorrecta" ?>
+      </span></td>
+      <td><?= (int)$copia["conteos"]["productos"] ?></td>
+      <td><?= (int)$copia["conteos"]["clientes"] ?></td>
+      <td><?= (int)$copia["conteos"]["pedidos"] ?></td>
+      <td><?= (int)$copia["conteos"]["pagos"] ?></td>
+      <td><?= (int)$copia["conteos"]["inventario"] ?></td>
+     </tr>
+     <?php endforeach; ?>
+    </tbody>
+   </table>
+  </div>
+  <?php foreach($copiasCelular as $copia):
+        if(!$copia["verificado"] || !$copia["ultimos"]) continue; ?>
+  <details class="detail-card" style="margin-top:16px">
+   <summary style="cursor:pointer;font-weight:800">
+    Últimos pedidos locales · <?= h($copia["dispositivo"]) ?>…
+   </summary>
+   <div class="table-wrap" style="margin-top:12px">
+    <table><thead><tr><th>Pedido en SQLite</th><th>Estado local</th><th>Total</th></tr></thead>
+    <tbody>
+    <?php foreach($copia["ultimos"] as $pedidoLocal): ?>
+     <tr>
+      <td>#<?= (int)$pedidoLocal["numero"] ?></td>
+      <td><?= h($pedidoLocal["estado"]) ?></td>
+      <td>S/ <?= number_format((float)$pedidoLocal["total"],2) ?></td>
+     </tr>
+    <?php endforeach; ?>
+    </tbody></table>
+   </div>
+  </details>
+  <?php endforeach; ?>
+ <?php endif; ?>
+</section>
+<?php endif; ?>
 
 <?php if(puede("gestion-productos")): ?>
 <section id="gestion-productos" class="card page-panel">
