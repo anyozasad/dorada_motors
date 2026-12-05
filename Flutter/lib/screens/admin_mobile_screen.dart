@@ -545,7 +545,7 @@ class _AdminMobileDashboardScreenState
       }
     } catch (_) {
       if (mounted) setState(() =>
-          respaldoEstado = 'Copia MySQL pendiente · SQLite conservada');
+          respaldoEstado = 'Copia pendiente · Datos conservados');
     } finally {
       respaldando = false;
     }
@@ -661,7 +661,7 @@ class _AdminMobileDashboardScreenState
       if (!conectado) ApiService.configurarServidor(anterior);
       if (mounted) {
         setState(() => respaldoEstado =
-            'Copia MySQL pendiente · SQLite conservada');
+            'Copia pendiente · Datos conservados');
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(e.toString().replaceFirst('Bad state: ', ''))));
       }
