@@ -1355,11 +1355,50 @@ class _AdminMobileDashboardScreenState
   Widget encabezado(String heading, String detalle) => Padding(
     padding: const EdgeInsets.only(bottom: 13),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(heading, style: const TextStyle(fontSize: 21,
-          fontWeight: FontWeight.w900)),
+      Row(children: [
+        Container(width: 4, height: 24, decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(4))),
+        const SizedBox(width: 10),
+        Expanded(child: Text(heading, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
+      ]),
       const SizedBox(height: 4),
       Text(detalle, style: const TextStyle(color: AppColors.muted)),
     ]));
+
+  Widget estadoOperaciones(Map<String,dynamic> resumen) {
+    final totalPedidos = int.tryParse(resumen['pedidos']?.toString() ?? '') ?? 0;
+    final pendientes = int.tryParse(resumen['pendientes']?.toString() ?? '') ?? 0;
+    final totalProductos = int.tryParse(resumen['productos']?.toString() ?? '') ?? 0;
+    final stockBajo = int.tryParse(resumen['stock_bajo']?.toString() ?? '') ?? 0;
+    Widget indicador(String titulo, int valor, int total, Color color, IconData icono) {
+      final proporcion = total > 0 ? (valor / total).clamp(0.0, 1.0).toDouble() : 0.0;
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icono, size: 19, color: color),
+          const SizedBox(width: 8),
+          Expanded(child: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w800))),
+          Text('$valor / $total', style: const TextStyle(fontWeight: FontWeight.w900)),
+        ]),
+        const SizedBox(height: 10),
+        ClipRRect(borderRadius: BorderRadius.circular(8), child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0, end: proporcion),
+          duration: Duration(milliseconds: MediaQuery.of(context).disableAnimations ? 0 : 550),
+          builder: (context, v, child) => LinearProgressIndicator(value: v, minHeight: 10, backgroundColor: AppColors.background, color: color),
+        )),
+        const SizedBox(height: 6),
+        Text(total > 0 ? '${(proporcion * 100).toStringAsFixed(0)}% del total' : 'Sin registros', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+      ]);
+    }
+    return Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Estado de las operaciones', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 5),
+      const Text('Indicadores de atención e inventario', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+      const SizedBox(height: 20),
+      indicador('Pedidos pendientes', pendientes, totalPedidos, AppColors.goldDark, Icons.pending_actions_rounded),
+      const Divider(height: 30),
+      indicador('Productos con stock bajo', stockBajo, totalProductos, AppColors.danger, Icons.inventory_2_outlined),
+      const SizedBox(height: 6),
+    ])));
+  }
 
   Widget graficaVentas(List<Map<String,dynamic>> puntos) {
     if (puntos.isEmpty) return const SizedBox.shrink();
@@ -1369,7 +1408,9 @@ class _AdminMobileDashboardScreenState
     return Card(child:Padding(padding:const EdgeInsets.all(12),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         const Text('Ventas por día (S/)',
-          style:TextStyle(fontWeight:FontWeight.w800)),
+          style:TextStyle(fontSize:19,fontWeight:FontWeight.w900)),
+        const SizedBox(height:5),
+        const Text('Mantén pulsada una barra para ver el importe exacto.', style: TextStyle(fontSize:12,color:AppColors.muted)),
         const SizedBox(height:10),
         SizedBox(height:148,child:ListView(
           scrollDirection:Axis.horizontal,children:[
@@ -1556,6 +1597,8 @@ class _AdminMobileDashboardScreenState
           ]);
         }),
         const SizedBox(height: 20),
+        estadoOperaciones(r),
+        const SizedBox(height: 12),
         encabezado('Accesos de trabajo', 'Gestiona las operaciones de la tienda.'),
         if (permitido('clientes')) modulo('Clientes', 'Administrar cuentas y datos', Icons.people_outline, 'clientes'),
         if (permitido('inventario')) modulo('Movimientos de stock', 'Consultar el kardex', Icons.warehouse_outlined, 'inventario'),
