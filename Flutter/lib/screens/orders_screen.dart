@@ -145,7 +145,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Confirmar envío del pedido'),
         content: Text(
-          'Enviarás una compra real a MySQL. Total aproximado: '
+          'Estás por confirmar tu pedido. Total aproximado: '
           'S/ ${monto.toStringAsFixed(2)}. '
           'Se verificará el precio, las existencias y la tarifa actual. '
           'Si cambió algún dato, no se registrará la compra.',
@@ -164,14 +164,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
       final respuesta = await OfflineActions.confirmarBorrador(borrador);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Pedido #${respuesta['id_pedido']} registrado en MySQL.'),
+        content: Text('Pedido #${respuesta['id_pedido']} registrado correctamente.'),
       ));
       await _cargarBorradores();
       await _refresh();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('El borrador sigue en SQLite: '
+        content: Text('El borrador se ha conservado: '
             '${e.toString().replaceFirst('Exception: ', '')}'),
       ));
       await _cargarBorradores();
@@ -201,7 +201,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('BORRADOR LOCAL · NO ES UNA COMPRA CONFIRMADA',
+          const Text('BORRADOR · COMPRA AÚN NO CONFIRMADA',
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12,
                   color: AppColors.goldDark)),
           const SizedBox(height: 8),
@@ -259,7 +259,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         title: const Text('Cancelar pedido'),
         content: Text(
           '¿Confirmas la cancelación del pedido ${pedido.id}? '
-          'El stock se restaurará cuando MySQL acepte la cancelación. Sin red, la solicitud quedará guardada en el celular.',
+          'La cancelación requiere confirmación para actualizar el stock. Si no puede enviarse ahora, se conservará como pendiente.',
         ),
         actions: [
           TextButton(
@@ -289,9 +289,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(confirmada
-            ? 'Pedido cancelado. El stock se actualizó en MySQL.'
-            : 'Solicitud de cancelación guardada en SQLite. '
-              'El stock se actualizará cuando MySQL la confirme.'),
+            ? 'Pedido cancelado. Stock actualizado.'
+            : 'Solicitud de cancelación guardada. '
+              'El stock se actualizará cuando se confirme la solicitud.'),
       ));
     } catch (e) {
       if (!mounted) return;
@@ -459,8 +459,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(enviada
-            ? 'Referencia recibida por MySQL. El pago sigue pendiente de revisión.'
-            : 'Referencia guardada en SQLite. Se enviará al reconectar. '
+            ? 'Referencia recibida. El pago sigue pendiente de revisión.'
+            : 'Referencia guardada. Envío pendiente. '
               'Esto NO confirma un pago.'),
       ));
     } catch (e) {
@@ -512,7 +512,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     FilledButton.icon(
                       onPressed: _refresh,
                       icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Volver a consultar MySQL'),
+                      label: const Text('Volver a consultar'),
                     ),
                   ],
                 ),
@@ -551,7 +551,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 if (_borradores.isNotEmpty) ...[
                   const Padding(
                     padding: EdgeInsets.only(bottom: 10),
-                    child: Text('Pendientes guardados en SQLite',
+                    child: Text('Borradores pendientes',
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
                   ),
                   ..._borradores.map(_tarjetaBorrador),
@@ -569,8 +569,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       Icon(Icons.cloud_off_outlined, color: AppColors.goldDark),
                       SizedBox(width: 9),
                       Expanded(child: Text(
-                        'Historial guardado en el celular. Los estados de pagos '
-                        'y pedidos se actualizarán al reconectar con MySQL.',
+                        'Historial disponible en este dispositivo. Los estados de pagos '
+                        'y pedidos se actualizarán al consultar nuevamente.',
                         style: TextStyle(fontSize: 12, color: AppColors.ink),
                       )),
                     ]),
@@ -597,7 +597,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             Text('${orders.length} pedido${orders.length == 1 ? '' : 's'}', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
                             const SizedBox(height: 3),
                             const Text(
-                              'Pedidos sincronizados con PHP y MySQL.',
+                              'Consulta tus pedidos y sus estados actualizados.',
                               style: TextStyle(color: Colors.white70, fontSize: 12),
                             ),
                           ],
