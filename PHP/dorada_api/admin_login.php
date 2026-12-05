@@ -19,6 +19,12 @@ $totalAdmins = (int)$conexion->query("
     WHERE rol_sistema='Administrador'
 ")->fetch_assoc()["total"];
 
+// En producción el administrador inicial se crea desde el entorno privado.
+// Nunca permitir que un visitante público reclame una instalación nueva.
+if ($totalAdmins === 0 && getenv('DORADA_PRODUCTION') === '1') {
+    http_response_code(503);
+    exit('El acceso administrativo aún no está disponible.');
+}
 $modoInicial = $totalAdmins === 0;
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {

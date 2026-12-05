@@ -1,0 +1,15 @@
+FROM php:8.3-apache
+RUN docker-php-ext-install mysqli pdo_mysql \
+    && a2enmod headers rewrite \
+    && sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf \
+    && printf 'display_errors=Off\nlog_errors=On\nmemory_limit=128M\nsession.save_path=/var/dorada/sessions\n' > /usr/local/etc/php/conf.d/dorada-production.ini \
+    && printf 'ServerLimit 8\nMaxRequestWorkers 8\nStartServers 2\nMinSpareServers 1\nMaxSpareServers 3\n' > /etc/apache2/conf-available/dorada-workers.conf \
+    && a2enconf dorada-workers
+COPY PHP/dorada_api/ /var/www/html/dorada_api/
+COPY deploy/render-entrypoint.sh /usr/local/bin/dorada-render
+COPY deploy/bootstrap-render.php /opt/dorada/bootstrap-render.php
+RUN chmod 0755 /usr/local/bin/dorada-render \
+    && printf '%s\n' '<?php header("Location: /dorada_api/index.php", true, 302); exit;' > /var/www/html/index.php
+ENV PORT=10000
+EXPOSE 10000
+CMD ["/usr/local/bin/dorada-render"]

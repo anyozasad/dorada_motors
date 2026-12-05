@@ -4,7 +4,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_name("adn_admin_session");
     session_set_cookie_params([
         "httponly" => true,
-        "secure" => (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off"),
+        "secure" => (getenv("DORADA_PRODUCTION") === "1" || (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off")),
         "samesite" => "Lax",
         "path" => "/",
     ]);
