@@ -1419,50 +1419,34 @@ class _AdminMobileDashboardScreenState
       ])));
 
   Widget metrica(String heading, Object? valor, IconData icon,
-      double ancho) => SizedBox(
-    width: ancho,
-    child: Card(
-      color: AppColors.surface,
-      surfaceTintColor: Colors.transparent,
-      margin: EdgeInsets.zero,
-      elevation: 1,
-      shadowColor: AppColors.ink.withValues(alpha: .08),
-      shape: RoundedRectangleBorder(
+      double ancho) {
+    final destacado = heading == 'Ventas S/' || heading == 'Cobrado S/';
+    final alerta = heading == 'Stock bajo' || heading == 'Pendientes';
+    final acento = alerta ? AppColors.danger : AppColors.goldDark;
+    return SizedBox(width: ancho, child: Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: destacado ? const LinearGradient(colors: [AppColors.navy, AppColors.navySoft], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+        color: destacado ? null : Colors.white,
         borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: AppColors.border)),
-      child: Padding(
-        padding: const EdgeInsets.all(13),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40, height: 40,
-              decoration: BoxDecoration(color: AppColors.goldSoft,
-                borderRadius: BorderRadius.circular(13)),
-              child: Icon(icon, color: AppColors.goldDark, size: 22)),
-            const SizedBox(height: 13),
-            AnimatedSwitcher(
-              duration: Duration(milliseconds:
-                MediaQuery.of(context).disableAnimations ? 0 : 220),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                key: ValueKey(valor?.toString() ?? '—'),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text((valor ?? '—').toString(),
-                    style: const TextStyle(fontSize: 25,
-                      fontWeight: FontWeight.w900, color: AppColors.ink))))),
-            const SizedBox(height: 4),
-            Text(heading,
-              style: const TextStyle(color: AppColors.muted,
-                fontSize: 13, fontWeight: FontWeight.w600)),
-          ],
-        ),
+        border: Border.all(color: destacado ? AppColors.navy : AppColors.border),
+        boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: .06), blurRadius: 18, offset: const Offset(0, 7))],
       ),
-    ),
-  );
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 42, height: 42, decoration: BoxDecoration(color: destacado ? Colors.white12 : acento.withValues(alpha: .10), borderRadius: BorderRadius.circular(13)),
+            child: Icon(icon, color: destacado ? AppColors.gold : acento, size: 22)),
+          const Spacer(),
+          Icon(Icons.insights_rounded, size: 17, color: destacado ? Colors.white38 : AppColors.muted),
+        ]),
+        const SizedBox(height: 16),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text((valor ?? '—').toString(),
+          style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: destacado ? Colors.white : AppColors.ink))),
+        const SizedBox(height: 5),
+        Text(heading, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: destacado ? Colors.white70 : AppColors.muted)),
+      ]),
+    ));
+  }
 
   Widget modulo(String nombre, String detalle, IconData icon,
       String destino) => Card(
@@ -1522,10 +1506,27 @@ class _AdminMobileDashboardScreenState
       final ultimos = ((datos['ultimos_pedidos'] as List?) ?? const [])
           .whereType<Map>();
       return [
-        encabezado('Bienvenido, ' + nombre,
-            widget.modoLocal
-              ? 'Resumen de la actividad comercial.'
-              : 'Resumen de la actividad comercial.'),
+        Container(
+          margin: const EdgeInsets.only(bottom: 20),
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF101318), Color(0xFF35302A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('DORADA MOTORS  /  GESTIÓN', style: TextStyle(color: AppColors.gold, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 14),
+            Text('Bienvenido, ' + nombre, style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            const Text('Control de operaciones comerciales', style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 18),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (permitido('productos')) FilledButton.icon(onPressed: () => navegar('productos'), icon: const Icon(Icons.inventory_2_outlined), label: const Text('Inventario')),
+              if (permitido('pedidos')) FilledButton.icon(onPressed: () => navegar('pedidos'), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Pedidos')),
+            ]),
+          ]),
+        ),
+        encabezado('Indicadores clave', 'Resumen de tus operaciones.'),
         LayoutBuilder(builder: (context, constraints) {
           final columnas = constraints.maxWidth >= 720 ? 4
               : constraints.maxWidth >= 480 ? 3 : 2;
