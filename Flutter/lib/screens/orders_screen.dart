@@ -533,7 +533,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   ] else ...[
                     const Padding(
                       padding: EdgeInsets.all(14),
-                      child: Text('Pedidos guardados sin internet',
+                      child: Text('Borradores de pedido',
                           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                     ),
                     ..._borradores.map(_tarjetaBorrador),
