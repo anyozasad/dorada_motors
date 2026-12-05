@@ -1393,8 +1393,7 @@ class _AdminMobileDashboardScreenState
     final seleccion = menu.contains(vista) ? vista : 'mas';
     return Scaffold(
       appBar: AppBar(
-        title: Text(titulo(vista) +
-          (widget.modoLocal ? ' · SQLite local' : ' · ' + rol)),
+        title: Text(titulo(vista)),
         actions: [
           if (widget.modoLocal)
             IconButton(
@@ -1407,17 +1406,60 @@ class _AdminMobileDashboardScreenState
               icon: const Icon(Icons.logout)),
         ]),
       body: Column(children: [
-        if (widget.modoLocal) Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          color: const Color(0xFFFFF1D5),
-          child: Text(
-            'SIN LAPTOP · Guardado en SQLite del celular. ' +
-            (respaldoEstado ??
-              'Puedes respaldar una copia en MySQL tocando la nube.'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12,
-                fontWeight: FontWeight.w700)),
+        Semantics(
+          label: widget.modoLocal
+              ? 'Datos guardados en este teléfono, base SQLite local'
+              : 'Conexión administrativa al servidor MySQL',
+          child: Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            padding: const EdgeInsets.symmetric(
+                horizontal: 13, vertical: 11),
+            decoration: BoxDecoration(
+              color: widget.modoLocal
+                  ? AppColors.goldSoft : const Color(0xFFEAF7EF),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: widget.modoLocal
+                    ? const Color(0xFFFFD5B7)
+                    : const Color(0xFFB8E4CC),
+              ),
+            ),
+            child: Row(children: [
+              Icon(
+                widget.modoLocal
+                    ? Icons.phone_android_rounded
+                    : Icons.cloud_done_outlined,
+                color: widget.modoLocal
+                    ? AppColors.goldDark : AppColors.success,
+                size: 23,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.modoLocal
+                        ? 'Administración en este celular'
+                        : 'Administración conectada',
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w800,
+                        color: AppColors.navy),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.modoLocal
+                        ? (respaldoEstado ??
+                            'Guardado en SQLite · Copia opcional en MySQL')
+                        : 'Datos del servidor PHP/MySQL',
+                    style: const TextStyle(
+                      fontSize: 11, color: AppColors.navySoft,
+                    ),
+                  ),
+                ],
+              )),
+            ]),
+          ),
         ),
         if (guardando) const LinearProgressIndicator(minHeight: 2),
         if (vista != 'resumen') Align(alignment: Alignment.centerLeft,
@@ -1445,8 +1487,9 @@ class _AdminMobileDashboardScreenState
                     textAlign: TextAlign.center),
                 const SizedBox(height: 12),
                 if (!widget.modoLocal) const Text(
-                    'Enciende XAMPP y usa la misma red Wi-Fi. '
-                    'Los cambios administrativos necesitan conexión al servidor.',
+                    'Comprueba que tu servidor PHP/MySQL esté disponible '
+                    'y que el celular tenga acceso a su dirección. '
+                    'Para trabajar sin conexión, utiliza el modo SQLite.',
                     textAlign: TextAlign.center),
                 const SizedBox(height: 15),
                 FilledButton(onPressed: cargar,
