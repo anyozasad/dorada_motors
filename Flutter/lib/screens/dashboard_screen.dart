@@ -102,7 +102,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'No se pudo conectar con PHP',
+                'No se pudo actualizar el resumen',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
               ),
@@ -184,7 +184,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const SizedBox(height: 5),
                     const Text(
-                      'Datos obtenidos desde PHP y MySQL en tiempo real.',
+                      'Revisa los resultados de ventas, pedidos e inventario.',
                       style: TextStyle(color: Colors.white70, height: 1.4),
                     ),
                     const SizedBox(height: 12),
@@ -286,7 +286,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Todavía no hay pedidos registrados en MySQL.',
+                    'Todavía no hay pedidos registrados.',
                     style: TextStyle(color: AppColors.muted),
                   ),
                 ),
