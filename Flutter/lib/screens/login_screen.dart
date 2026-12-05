@@ -32,6 +32,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _loading = false;
   bool _hidePassword = true;
+  bool _primerAccesoAdmin = false;
+  int _revisionCorreo = 0;
 
   @override
   void dispose() {
@@ -47,6 +49,24 @@ class _LoginScreenState extends State<LoginScreen> {
       defaultTargetPlatform == TargetPlatform.android &&
       ApiService.requiereConfigurarServidorEnAndroid;
 
+  // Consultar si el propietario ya configuró la cuenta. No se muestra
+  // ninguna ventana ni se reemplaza una contraseña existente.
+  Future<void> _revisarCorreoAdmin(String valor) async {
+    final revision = ++_revisionCorreo;
+    if (_primerAccesoAdmin) setState(() => _primerAccesoAdmin = false);
+    if (!_usaCuentaLocal ||
+        valor.trim().toLowerCase() != AdminOfflineRepository.correoAdministrador) {
+      return;
+    }
+    try {
+      final configurado = await AdminOfflineRepository.estaConfigurado();
+      if (!mounted || revision != _revisionCorreo) return;
+      setState(() => _primerAccesoAdmin = !configurado);
+    } catch (_) {
+      // El intento de ingreso informará el error si no se puede leer la base.
+    }
+  }
+
   /// El formulario público es el mismo para compradores y administradores.
   /// El acceso a cada dashboard siempre verifica credenciales reales.
   Future<void> _login() async {
@@ -61,10 +81,28 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     if (_usaCuentaLocal) {
-      if (correo == 'admin@gmail.com') {
+      if (correo == AdminOfflineRepository.correoAdministrador) {
         await _loginAdministradorLocal(clave);
       } else {
-        await _openClienteLocal(correoInicial: correo, claveInicial: clave);
+        setState(() => _loading = true);
+        try {
+          final id = await AdminOfflineRepository.autenticarComprador(correo, clave);
+          if (!mounted) return;
+          if (id == null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Correo o contraseña incorrectos.')),
+            );
+            return;
+          }
+          _passwordController.clear();
+          await _openClienteLocal(correoInicial: correo, claveInicial: clave);
+        } catch (_) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('No se pudo iniciar sesión. Inténtalo nuevamente.')),
+          );
+        } finally {
+          if (mounted) setState(() => _loading = false);
+        }
       }
       return;
     }
@@ -88,30 +126,15 @@ class _LoginScreenState extends State<LoginScreen> {
         if (clave.length < 8) {
           throw StateError('La contraseña debe tener al menos 8 caracteres.');
         }
-        final autorizado = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Activar administración'),
-            content: const Text(
-              'Si eres el propietario de esta instalación, confirma la creación '
-              'del acceso administrativo de este dispositivo con la contraseña '
-              'que acabas de escribir. Los registros se guardarán en este equipo; '
-              'no se vincularán a la cuenta del servidor.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Activar y entrar'),
-              ),
-            ],
-          ),
-        );
-        if (autorizado != true || !mounted) return;
+        // El primer ingreso es una creación explícita de cuenta en el mismo
+        // formulario. Nunca dar acceso solo por reconocer el correo.
+        if (!_primerAccesoAdmin) {
+          setState(() => _primerAccesoAdmin = true);
+          return;
+        }
         await AdminOfflineRepository.crearAcceso(clave);
+        if (!mounted) return;
+        setState(() => _primerAccesoAdmin = false);
       }
       if (!await AdminOfflineRepository.comprobarAcceso(clave)) {
         throw StateError('Contraseña incorrecta. Comprueba los datos de tu cuenta.');
@@ -674,6 +697,7 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 TextField(
                   controller: _emailController,
+                  onChanged: _revisarCorreoAdmin,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.email],
@@ -711,6 +735,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: const Text('¿Olvidaste tu contraseña?'),
                     ),
                   ),
+                if (_primerAccesoAdmin)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'Primer acceso: crea una contraseña para administrar tu tienda.',
+                      style: TextStyle(color: AppColors.muted, fontSize: 12),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 const SizedBox(height: 4),
                 SizedBox(
                   height: 57,
@@ -736,20 +769,21 @@ class _LoginScreenState extends State<LoginScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : const Row(
-                            key: ValueKey('login-ready'),
+                        : Row(
+                            key: const ValueKey('login-ready'),
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.login_rounded, color: AppColors.gold),
-                              SizedBox(width: 10),
-                              Text(
-                                'INICIAR SESIÓN',
-                                style: TextStyle(
+                              const Icon(Icons.login_rounded, color: AppColors.gold),
+                              const SizedBox(width: 10),
+                              Flexible(child: Text(
+                                _primerAccesoAdmin ? 'CREAR ACCESO E INGRESAR' : 'INICIAR SESIÓN',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: .6,
                                 ),
-                              ),
+                              )),
                             ],
                           ),
                     ),

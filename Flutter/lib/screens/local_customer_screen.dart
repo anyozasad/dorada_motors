@@ -72,6 +72,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && idCliente != null) {
+      unawaited(cargar());
       unawaited(reintentarSync());
     }
   }
@@ -300,7 +301,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     final id = int.tryParse(p['id_producto'].toString()) ?? 0;
     final qty = (carrito[id] ?? 0) + delta;
     if (qty < 0 || qty > stock(p)) {
-      aviso('Cantidad no disponible en el inventario local');
+      aviso('Cantidad no disponible en el inventario');
       return;
     }
     final anterior = Map<int,int>.from(carrito);
@@ -361,7 +362,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
       await actualizarPendientes();
       if (mounted) setState(() => tab=2);
       aviso('Pedido #' + r['id_pedido'].toString() +
-        ' guardado en el celular. Pago pendiente de verificación.');
+        ' registrado correctamente. Pago pendiente de verificación.');
     } catch(e) {
       aviso(e.toString().replaceFirst('Bad state: ', ''));
       await cargar();
@@ -372,6 +373,10 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
 
   Future<void> salir() async {
     if (!await confirmarCierreSesion(context) || !mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() {
       idCliente=null;tab=0;carrito={};productos=[];pedidos=[];
       correo.clear();clave.clear();nombre.clear();apellido.clear();
@@ -557,7 +562,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     return Scaffold(
       appBar:AppBar(title:const Text('Dorada Motors'),
         actions:[
-          IconButton(tooltip:'Actualizar pedidos',
+          if (!ApiService.requiereConfigurarServidorEnAndroid)
+            IconButton(tooltip:'Actualizar pedidos',
             onPressed:sincronizando?null:sincronizarAhora,
             icon:Icon(sincronizando
                 ? Icons.sync_problem_outlined
@@ -568,7 +574,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
             icon:const Icon(Icons.logout)),
         ]),
       body:Column(children:[
-        if (pendientesMysql > 0 || sincronizando)
+        if (!ApiService.requiereConfigurarServidorEnAndroid &&
+            (pendientesMysql > 0 || sincronizando))
           Container(
             width:double.infinity,
             margin:const EdgeInsets.fromLTRB(12,8,12,0),
@@ -632,13 +639,13 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
             _ => [
               _tituloSeccion('Mis pedidos', 'Consulta tus compras y el estado de cada pedido.',
                 Icons.receipt_long_outlined),
-              if (pendientesMysql > 0)
+              if (!ApiService.requiereConfigurarServidorEnAndroid && pendientesMysql > 0)
                 Text('Pedidos por enviar: $pendientesMysql',
                   style:const TextStyle(fontSize:13)),
               const SizedBox(height:6),
               OutlinedButton.icon(
-                onPressed:sincronizando?null:sincronizarAhora,
-                icon:const Icon(Icons.cloud_upload_outlined),
+                onPressed:cargar,
+                icon:const Icon(Icons.refresh_rounded),
                 label:const Text('Actualizar pedidos')),
               const SizedBox(height:10),
               for (final p in pedidos)Card(child:ListTile(

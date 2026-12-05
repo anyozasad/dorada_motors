@@ -393,7 +393,8 @@ class _AdminMobileDashboardScreenState
   /// El respaldo MySQL es una COPIA verificada, no la fusión de IDs
   /// de ventas y stock local en el dashboard PHP.
   Future<void> _respaldoSilencioso() async {
-    if (!widget.modoLocal || respaldando) return;
+    if (!widget.modoLocal || respaldando ||
+        ApiService.requiereConfigurarServidorEnAndroid) return;
     final sesion = await AdminMobileApi.sesion();
     if (sesion == null || sesion['rol'] != 'Administrador') return;
     respaldando = true;
@@ -1253,7 +1254,7 @@ class _AdminMobileDashboardScreenState
       appBar: AppBar(
         title: Text(titulo(vista)),
         actions: [
-          if (widget.modoLocal)
+          if (widget.modoLocal && !ApiService.requiereConfigurarServidorEnAndroid)
             IconButton(
               tooltip: respaldoEstado ?? 'Guardar copia de seguridad',
               onPressed: respaldando ? null : _respaldarEnMysql,

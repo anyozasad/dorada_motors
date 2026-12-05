@@ -20,6 +20,7 @@ import 'offline_database.dart';
 /// confirmadas en PHP/MySQL y no mezclar IDs de ambas instalaciones.
 class AdminOfflineRepository {
   static const scope = 'admin-independiente-v1';
+  static const correoAdministrador = 'admin@gmail.com';
   static Future<void> _ultima = Future<void>.value();
   static const _authNombre = 'credenciales';
   static const _estadoNombre = 'dashboard';
@@ -56,10 +57,11 @@ class AdminOfflineRepository {
     final random = Random.secure();
     final salt = base64Encode(
         List<int>.generate(24, (_) => random.nextInt(256)));
-    await OfflineDatabase.guardar(scope, _authNombre, {
+    final creado = await OfflineDatabase.guardarSiAusente(scope, _authNombre, {
       'salt': salt,
       'hash': _hash(contrasena, salt),
     });
+    if (!creado) throw StateError('La cuenta administrativa ya existe.');
     await estado();
   }
 
@@ -170,6 +172,9 @@ class AdminOfflineRepository {
     if (nombres.trim().isEmpty || !email.contains('@') ||
         contrasena.length < 8 || contrasena.length > 128) {
       throw StateError('Nombres, correo o contraseña local inválidos');
+    }
+    if (email == correoAdministrador) {
+      throw StateError('Este correo está reservado para administración.');
     }
     final usuarios = _filas(base, 'clientes');
     if (usuarios.any((p) => p['correo'] == email)) {
@@ -573,6 +578,9 @@ class AdminOfflineRepository {
       if (cliente) {
         final email = (datos['correo'] ?? '').toString().trim().toLowerCase();
         if (!email.contains('@')) throw StateError('Correo no válido');
+        if (email == correoAdministrador) {
+          throw StateError('Este correo está reservado para administración.');
+        }
         if (lista.any((p) => p['correo']==email && _entero(p[idCol])!=id)) {
           throw StateError('Correo ya registrado');
         }

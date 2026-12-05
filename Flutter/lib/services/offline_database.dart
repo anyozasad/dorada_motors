@@ -133,6 +133,27 @@ class OfflineDatabase {
     );
   }
 
+  /// Alta atómica de credenciales: ninguna operación puede reemplazar
+  /// las de un propietario que ya configuró la aplicación.
+  static Future<bool> guardarSiAusente(
+    String scope, String nombre, Object? datos,
+  ) async {
+    final db = await _db();
+    return db.transaction((txn) async {
+      final existentes = await txn.query('cache',
+        columns: ['nombre'], where: 'scope=? AND nombre=?',
+        whereArgs: [scope, nombre], limit: 1);
+      if (existentes.isNotEmpty) return false;
+      await txn.insert('cache', {
+        'scope': scope,
+        'nombre': nombre,
+        'contenido': jsonEncode(datos),
+        'actualizado': DateTime.now().toUtc().toIso8601String(),
+      });
+      return true;
+    });
+  }
+
   static Future<dynamic> leer(String scope, String nombre) async {
     final db = await _db();
     final rows = await db.query(
