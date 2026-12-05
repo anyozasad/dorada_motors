@@ -2365,7 +2365,7 @@ class _ProductoEditorState extends State<_ProductoEditor> {
                   onPressed:subiendo?null:()async{
                     final codigo=await EscanerProducto.abrir(context);
                     if(!mounted||codigo==null)return;
-                    setState(()=>{valores['codigo_barras']=codigo,revisionCodigo++});
+                    setState((){valores['codigo_barras']=codigo;revisionCodigo++;});
                   },icon:const Icon(Icons.qr_code_scanner),label:const Text('Escanear código')),
                 if(widget.modoLocal) campo('Costo unitario referencial (S/, opcional)','costo_unitario',numero:true),
                 DropdownButtonFormField<String>(
