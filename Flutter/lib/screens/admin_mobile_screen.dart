@@ -376,11 +376,11 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
               ));
             },
             icon: const Icon(Icons.phone_android_outlined),
-            label: const Text('Administrar sin internet · SQLite'),
+            label: const Text('Administrar en este dispositivo'),
           ),
           const SizedBox(height: 8),
-          const Text('El modo sin internet utiliza datos propios del '
-              'teléfono; no son las tablas MySQL del dashboard PHP.',
+          const Text('La información de este dispositivo se administra por separado '
+              'de la cuenta del servidor.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, fontSize: 11)),
         ]),
@@ -575,7 +575,7 @@ class _AdminMobileDashboardScreenState
             const Text('Se guardará una copia de productos, clientes, '
                 'ventas e inventario en MySQL. El dashboard remoto NO '
                 'fusionará estas operaciones automáticamente. '
-                'Puedes seguir trabajando sin internet.'),
+                'Puedes continuar utilizando el sistema mientras tanto.'),
             const SizedBox(height: 12),
             TextField(controller: urlController,
               keyboardType: TextInputType.url,
@@ -1145,9 +1145,8 @@ class _AdminMobileDashboardScreenState
       );
       if (form == null || !mounted) return;
       if (!await confirmar(widget.modoLocal
-          ? 'El stock y el Kardex se guardarán en SQLite de este teléfono.'
-          : 'El stock y el Kardex se actualizarán en MySQL. '
-            '¿Confirmas el movimiento?') || !mounted) return;
+          ? 'Se actualizarán el stock y los movimientos del inventario. ¿Confirmas?'
+          : 'Se actualizarán el stock y los movimientos del inventario. ¿Confirmas?') || !mounted) return;
       await ejecutar({'accion': 'inventario_movimiento', ...form});
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -1408,8 +1407,8 @@ class _AdminMobileDashboardScreenState
       body: Column(children: [
         Semantics(
           label: widget.modoLocal
-              ? 'Datos guardados en este teléfono, base SQLite local'
-              : 'Conexión administrativa al servidor MySQL',
+              ? 'Gestión de datos en este dispositivo'
+              : 'Gestión de datos en el servidor',
           child: Container(
             width: double.infinity,
             margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
@@ -1440,8 +1439,8 @@ class _AdminMobileDashboardScreenState
                 children: [
                   Text(
                     widget.modoLocal
-                        ? 'Administración en este celular'
-                        : 'Administración conectada',
+                        ? 'Panel de administración'
+                        : 'Panel de administración',
                     style: const TextStyle(
                         fontSize: 13, fontWeight: FontWeight.w800,
                         color: AppColors.navy),
@@ -1450,8 +1449,8 @@ class _AdminMobileDashboardScreenState
                   Text(
                     widget.modoLocal
                         ? (respaldoEstado ??
-                            'Guardado en SQLite · Copia opcional en MySQL')
-                        : 'Datos del servidor PHP/MySQL',
+                            'Cambios guardados en este dispositivo')
+                        : 'Datos de la empresa',
                     style: const TextStyle(
                       fontSize: 11, color: AppColors.navySoft,
                     ),
@@ -1477,8 +1476,8 @@ class _AdminMobileDashboardScreenState
                 const Icon(Icons.cloud_off, size: 50, color: AppColors.muted),
                 const SizedBox(height: 12),
                 Text(widget.modoLocal
-                  ? 'No se pudo leer la base SQLite'
-                  : 'No se puede consultar la base de datos',
+                  ? 'No se pudieron cargar los datos'
+                  : 'No se pudieron cargar los datos',
                   style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 Text(error!, textAlign: TextAlign.center),
@@ -1489,7 +1488,7 @@ class _AdminMobileDashboardScreenState
                 if (!widget.modoLocal) const Text(
                     'Comprueba que tu servidor PHP/MySQL esté disponible '
                     'y que el celular tenga acceso a su dirección. '
-                    'Para trabajar sin conexión, utiliza el modo SQLite.',
+                    'También puedes gestionar los datos guardados en este dispositivo.',
                     textAlign: TextAlign.center),
                 const SizedBox(height: 15),
                 FilledButton(onPressed: cargar,
@@ -1621,8 +1620,8 @@ class _AdminMobileDashboardScreenState
     if (vista == 'mas') return [
       encabezado('Opciones de administrador',
           widget.modoLocal
-            ? 'Los módulos guardan sus datos exclusivamente en SQLite.'
-            : 'Módulos conectados a la misma base de datos de PHP.'),
+            ? 'Administra productos, operaciones y clientes.'
+            : 'Administra productos, operaciones y clientes.'),
       if (permitido('productos')) modulo('Categorías',
           'Agregar, editar o eliminar', Icons.category_outlined, 'categorias'),
       if (permitido('productos')) modulo('Marcas',
@@ -1638,7 +1637,7 @@ class _AdminMobileDashboardScreenState
       if (permitido('proveedores')) modulo('Proveedores',
           'Gestionar proveedores', Icons.local_shipping_outlined, 'proveedores'),
       if (permitido('pagos')) modulo('Comprobantes',
-          'Boletas y facturas de demostración',
+          'Boletas y facturas',
           Icons.description_outlined, 'comprobantes'),
       if (permitido('reportes')) modulo('Reportes',
           'Ventas y más vendidos', Icons.bar_chart, 'reportes'),
@@ -1658,8 +1657,8 @@ class _AdminMobileDashboardScreenState
       return [
         encabezado('Bienvenido, ' + nombre,
             widget.modoLocal
-              ? 'Información persistente en la base SQLite de este Samsung.'
-              : 'Información compartida con el dashboard PHP.'),
+              ? 'Resumen de la actividad comercial.'
+              : 'Resumen de la actividad comercial.'),
         Wrap(spacing: 7, runSpacing: 7, children: [
           metrica('Productos', r['productos'], Icons.inventory_2_outlined),
           metrica('Clientes', r['clientes'], Icons.people_outline),
@@ -1671,8 +1670,7 @@ class _AdminMobileDashboardScreenState
         ]),
         const SizedBox(height: 19),
         encabezado('Últimos pedidos',
-          widget.modoLocal ? 'Ventas registradas en este teléfono.'
-              : 'Registros nuevos de MySQL.'),
+          'Consulta los movimientos más recientes.'),
         for (final p in ultimos) registro('Pedido #' +
             p['id_pedido'].toString(), p['nombres'].toString() + ' ' +
             p['apellidos'].toString() + ' · ' +
@@ -1796,7 +1794,7 @@ class _AdminMobileDashboardScreenState
     }
     if (vista == 'clientes') return [
       encabezado('Clientes', widget.modoLocal
-          ? 'Clientes locales de este celular, sin cuenta PHP/MySQL.'
+          ? 'Consulta y administra los datos de tus clientes.'
           : 'Registra, edita, bloquea y revisa direcciones.'),
       botonAgregar('Registrar cliente', () => guardarCliente()),
       for (final p in items) registro(
@@ -1881,8 +1879,8 @@ class _AdminMobileDashboardScreenState
     ];
     if (vista == 'proveedores') return [
       encabezado('Proveedores', widget.modoLocal
-          ? 'Proveedores guardados en este teléfono.'
-          : 'Registrar o actualizar datos de MySQL.'),
+          ? 'Registra y actualiza los datos de proveedores.'
+          : 'Registra y actualiza los datos de proveedores.'),
       botonAgregar('Nuevo proveedor', () => guardarProveedor()),
       for (final p in items) Card(child: Column(children: [
         ListTile(
@@ -1907,8 +1905,8 @@ class _AdminMobileDashboardScreenState
     ];
     if (vista == 'compras') return [
       encabezado('Compras a proveedores', widget.modoLocal
-          ? 'Compras y existencias guardadas en la base SQLite.'
-          : 'Registra compras y gestiona el stock con transacciones MySQL.'),
+          ? 'Registra compras y administra las existencias.'
+          : 'Registra compras y administra las existencias.'),
       botonAgregar('Registrar compra', registrarCompra),
       for (final p in items) registro(
         'Compra #' + p['id_compra'].toString() +
