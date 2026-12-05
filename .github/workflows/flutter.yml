@@ -10,6 +10,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'URL HTTPS de la API Dorada Motors (termina en /dorada_api)'
+        required: true
+        type: string
 
 jobs:
   test:
@@ -41,8 +47,10 @@ jobs:
         run: flutter build web --release
 
   android-apk:
-    name: Compilar APK Android de prueba
+    name: Compilar APK Android
     runs-on: ubuntu-latest
+    env:
+      DORADA_API_BASE_URL: ${{ inputs.api_base_url || vars.DORADA_API_BASE_URL }}
     defaults:
       run:
         working-directory: Flutter
@@ -74,13 +82,33 @@ jobs:
               }
           }
           GRADLE
+      - name: Verificar API de producción antes de compilar
+        if: env.DORADA_API_BASE_URL != ''
+        run: |
+          python3 - <<'PY'
+          import os, urllib.parse, urllib.request, json
+          url = os.environ['DORADA_API_BASE_URL'].strip().rstrip('/')
+          p = urllib.parse.urlsplit(url)
+          if p.scheme != 'https' or not p.hostname or p.username or p.password or p.query or p.fragment or not p.path.endswith('/dorada_api'):
+              raise SystemExit('La API debe usar HTTPS y terminar en /dorada_api')
+          with urllib.request.urlopen(url + '/conexion_estado.php', timeout=25) as resp:
+              data = json.load(resp)
+          if data.get('estado') is not True or data.get('api') != 'dorada_motors' or int(data.get('tablas_verificadas', 0)) < 10:
+              raise SystemExit('La API no confirmó una instalación Dorada Motors con MySQL')
+          PY
       - name: Compilar APK instalable para el teléfono
-        run: flutter build apk --release
+        run: |
+          if [ -n "$DORADA_API_BASE_URL" ]; then
+            flutter build apk --release --dart-define="API_BASE_URL=${DORADA_API_BASE_URL%/}"
+          else
+            echo 'APK de pruebas locales: no se ha configurado un servidor de producción.'
+            flutter build apk --release
+          fi
 
       - name: Publicar APK para celular Android
         uses: actions/upload-artifact@v4
         with:
-          name: Dorada-Motors-APK-Para-Celular
+          name: ${{ env.DORADA_API_BASE_URL != '' && 'Dorada-Motors-APK-Conectado' || 'Dorada-Motors-APK-Pruebas-Locales' }}
           path: Flutter/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
