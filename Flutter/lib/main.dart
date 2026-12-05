@@ -59,6 +59,7 @@ class AppRoot extends StatefulWidget {
 class _AppRootState extends State<AppRoot> {
   AppMode _mode = AppMode.loading;
   Map<String, String>? _session;
+  bool _cerrandoSesion = false;
 
   @override
   void initState() {
@@ -117,7 +118,21 @@ class _AppRootState extends State<AppRoot> {
   }
 
   Future<void> _logout() async {
-    if (!await confirmarCierreSesion(context) || !mounted) return;
+    if (_cerrandoSesion || !mounted) return;
+    _cerrandoSesion = true;
+    try {
+      if (!await confirmarCierreSesion(context) || !mounted) return;
+      if (_mode == AppMode.guest) {
+        _showLogin();
+        return;
+      }
+      await _cerrarSesionConfirmada();
+    } finally {
+      _cerrandoSesion = false;
+    }
+  }
+
+  Future<void> _cerrarSesionConfirmada() async {
     final session = await LocalStore.getSession();
     final userId = int.tryParse(session?['id'] ?? '') ?? 0;
 

@@ -267,6 +267,7 @@ class _AdminMobileDashboardScreenState
   Map<String, dynamic> datos = {};
   bool cargando = true;
   bool guardando = false;
+  bool _cerrandoSesion = false;
   bool respaldando = false;
   String? respaldoEstado;
   String? error;
@@ -360,13 +361,19 @@ class _AdminMobileDashboardScreenState
   }
 
   Future<void> salir() async {
-    if (!await confirmarCierreSesion(context) || !mounted) return;
-    if (widget.modoLocal) {
-      if (mounted) Navigator.of(context).pop();
-      return;
+    if (_cerrandoSesion || guardando || !mounted) return;
+    _cerrandoSesion = true;
+    try {
+      if (!await confirmarCierreSesion(context) || !mounted || guardando) return;
+      if (widget.modoLocal) {
+        Navigator.of(context).pop();
+        return;
+      }
+      await AdminMobileApi.salir();
+      if (mounted) widget.onLogout();
+    } finally {
+      _cerrandoSesion = false;
     }
-    await AdminMobileApi.salir();
-    if (mounted) widget.onLogout();
   }
 
   Future<bool> ejecutar(Map<String, dynamic> args) async {
@@ -1250,7 +1257,9 @@ class _AdminMobileDashboardScreenState
   Widget build(BuildContext context) {
     final menu = secciones;
     final seleccion = menu.contains(vista) ? vista : 'mas';
-    return Scaffold(
+    return ProtegerSalidaSesion(
+      onSalir: salir,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(titulo(vista)),
@@ -1346,6 +1355,7 @@ class _AdminMobileDashboardScreenState
           const NavigationDestination(icon: Icon(Icons.apps_outlined),
               label: 'Gestión'),
         ]),
+      ),
     );
   }
 

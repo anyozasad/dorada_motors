@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/product_card.dart';
 import '../widgets/product_image.dart';
 import '../widgets/ui_motion.dart';
+import '../widgets/confirmar_cierre_sesion.dart';
 import 'checkout_screen.dart';
 import 'orders_screen.dart';
 import 'sync_center_screen.dart';
@@ -1214,7 +1215,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return ProtegerSalidaSesion(
+      onSalir: widget.onLogout,
+      child: Scaffold(
       body: SafeArea(
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 340),
@@ -1266,6 +1269,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Perfil'),
           ],
         ),
+      ),
       ),
     );
   }

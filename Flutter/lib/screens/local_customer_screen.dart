@@ -47,6 +47,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   String marcaFiltro = '';
   bool nuevo = false;
   bool trabajando = false;
+  bool _cerrandoSesion = false;
   bool sincronizando = false;
   int pendientesMysql = 0;
   Timer? reintento;
@@ -420,19 +421,25 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   }
 
   Future<void> salir() async {
-    if (trabajando || !await confirmarCierreSesion(context) || !mounted || trabajando) return;
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-      return;
+    if (_cerrandoSesion || trabajando || !mounted) return;
+    _cerrandoSesion = true;
+    try {
+      if (!await confirmarCierreSesion(context) || !mounted || trabajando) return;
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        idCliente=null;tab=0;carrito={};productos=[];pedidos=[];
+        correo.clear();clave.clear();nombre.clear();apellido.clear();
+        pendientesMysql=0;
+        telefono.clear();buscar.clear();nuevo=false;
+        marcaFiltro='';categoriaFiltro='';portadaActual=0;
+        favoritos={};soloFavoritos=false;soloDisponibles=false;ordenCatalogo='Recomendados';
+      });
+    } finally {
+      _cerrandoSesion = false;
     }
-    setState(() {
-      idCliente=null;tab=0;carrito={};productos=[];pedidos=[];
-      correo.clear();clave.clear();nombre.clear();apellido.clear();
-      pendientesMysql=0;
-      telefono.clear();buscar.clear();nuevo=false;
-      marcaFiltro='';categoriaFiltro='';portadaActual=0;
-      favoritos={};soloFavoritos=false;soloDisponibles=false;ordenCatalogo='Recomendados';
-    });
   }
 
   Widget foto(String valor) {
@@ -1033,7 +1040,9 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               ])))));
     }
     final media = MediaQuery.of(context);
-    return MediaQuery(data: media.copyWith(disableAnimations: media.disableAnimations || reducirAnimaciones), child: Builder(builder: (context) => Scaffold(
+    return ProtegerSalidaSesion(
+      onSalir: salir,
+      child: MediaQuery(data: media.copyWith(disableAnimations: media.disableAnimations || reducirAnimaciones), child: Builder(builder: (context) => Scaffold(
       appBar:AppBar(title:Text(tab == 3 ? 'Mi cuenta' : 'Dorada Motors'),
         actions:[
           if (!ApiService.requiereConfigurarServidorEnAndroid)
@@ -1197,7 +1206,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           const NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Cuenta'),
         ]),
       ]),
-    )));
+      ))),
+    );
   }
 }
 

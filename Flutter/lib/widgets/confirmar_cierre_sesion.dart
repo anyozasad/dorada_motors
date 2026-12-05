@@ -136,3 +136,26 @@ Future<bool> confirmarCierreSesion(BuildContext context) async {
   );
   return respuesta == true;
 }
+
+/// Intercepta el botón Atrás físico, el gesto Android y el botón de regreso
+/// que llama a maybePop. Solo salir() puede cerrar la ruta tras confirmar.
+/// Las páginas secundarias siguen manejando su propia navegación.
+class ProtegerSalidaSesion extends StatelessWidget {
+  final VoidCallback onSalir;
+  final Widget child;
+
+  const ProtegerSalidaSesion({
+    super.key,
+    required this.onSalir,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) onSalir();
+    },
+    child: child,
+  );
+}
