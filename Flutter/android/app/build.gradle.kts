@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.awt.Color
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -7,6 +8,17 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// El propietario conserva su clave privada. Sin configuración se sigue
+// compilando la edición de pruebas; nunca se finge una firma comercial.
+val signingFile = rootProject.file("key.properties")
+val signingProps = Properties()
+if (signingFile.exists()) {
+    signingFile.inputStream().use { signingProps.load(it) }
+    require(listOf("storeFile","storePassword","keyAlias","keyPassword").all {
+        !signingProps.getProperty(it).isNullOrBlank()
+    }) { "key.properties incompleto" }
 }
 
 android {
@@ -34,11 +46,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (signingFile.exists()) {
+            create("comercial") {
+                storeFile = rootProject.file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (signingFile.exists()) "comercial" else "debug")
         }
     }
 }

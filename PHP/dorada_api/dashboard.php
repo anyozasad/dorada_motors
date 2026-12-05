@@ -3889,8 +3889,9 @@ function exportarTabla(id,nombre){
  const filas=[...cabecera,...datos];
 
  const csv=filas.map(f=>[...f.querySelectorAll('th,td')].map(celda=>{
-  let texto=celda.innerText.replace(/"/g,'""').replace(/\n/g,' ').trim();
-  return '"'+texto+'"';
+  let texto=celda.innerText.replace(/\r?\n/g,' ').trim();
+  if(/^[=+\-@\t\r\n]/.test(texto)) texto="'"+texto;
+  return '"'+texto.replace(/"/g,'""')+'"';
  }).join(',')).join('\n');
 
  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});

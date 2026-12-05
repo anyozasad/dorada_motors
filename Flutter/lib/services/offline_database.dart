@@ -167,7 +167,8 @@ class OfflineDatabase {
     try {
       return jsonDecode(rows.first['contenido'] as String);
     } catch (_) {
-      return null;
+      // No interpretar un registro dañado como una base vacía.
+      throw StateError('El registro local está dañado. No se sobrescribieron los datos.');
     }
   }
 

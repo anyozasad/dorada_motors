@@ -49,8 +49,8 @@ class AdminOfflineRepository {
   /// acceder a los datos comerciales del dispositivo.
   static Future<void> crearAcceso(String contrasena) async {
     _soloDispositivo();
-    if (contrasena.length < 8) {
-      throw StateError('Usa una contraseña de al menos 8 caracteres.');
+    if (contrasena.length < 8 || contrasena.length > 128) {
+      throw StateError('Usa una contraseña de 8 a 128 caracteres.');
     }
     if (await estaConfigurado()) {
       throw StateError('Ya existe una cuenta local. No se puede reemplazar sin ella.');
@@ -329,8 +329,10 @@ class AdminOfflineRepository {
           'No se reemplazaron tus datos por el catálogo de ejemplo.');
     }
     final inicial = _inicial();
-    await OfflineDatabase.guardar(scope, _estadoNombre, inicial);
-    return inicial;
+    if (await OfflineDatabase.guardarSiAusente(scope,_estadoNombre,inicial)) return inicial;
+    final guardado = await OfflineDatabase.leer(scope,_estadoNombre);
+    if (guardado is Map && guardado['version'] == 1) return Map<String,dynamic>.from(guardado);
+    throw StateError('No se pudo abrir la base comercial. Tus datos no fueron reemplazados.');
   }
 
   static Future<T> _mutar<T>(
@@ -1273,10 +1275,15 @@ class AdminOfflineRepository {
     if (!await comprobarAcceso(clave)) throw StateError('Contraseña administrativa incorrecta');
     final base = await estado();
     final fotos = <String,String>{};
+    final carpetaFotos = path.normalize(path.join(await getDatabasesPath(),'dorada_fotos_locales'));
     var bytes = 0;
     for (final p in _filas(base,'productos')) {
       final origen = p['imagen_url']?.toString() ?? '';
       if (!path.isAbsolute(origen)) continue;
+      if (!path.isWithin(carpetaFotos,path.normalize(origen))) {
+        throw StateError('La copia contiene una referencia de imagen fuera de la carpeta autorizada.');
+      }
+      if (fotos.containsKey(origen)) continue;
       final foto = File(origen);
       if (!await foto.exists()) continue;
       final longitud = await foto.length();

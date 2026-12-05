@@ -12,3 +12,8 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Credenciales de firma privada (no publicar)
+/key.properties
+*.jks
+*.keystore
