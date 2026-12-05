@@ -308,7 +308,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     final anterior = Map<int,int>.from(carrito);
     final nuevos = Map<int,int>.from(carrito);
     if (qty == 0) { nuevos.remove(id); } else { nuevos[id] = qty; }
-    setState(() => carrito = nuevos);
+    setState(() { carrito = nuevos; trabajando = true; });
     try {
       await OfflineDatabase.guardar('carrito-cliente-local:$idCliente',
         'carrito',{
@@ -317,16 +317,18 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     } catch (_) {
       if (mounted) setState(() => carrito = anterior);
       aviso('No se pudo guardar el carrito. Inténtalo nuevamente.');
+    } finally {
+      if (mounted) setState(() => trabajando = false);
     }
   }
 
   double get total => productos.fold<double>(0,(s,p) =>
-      s + precio(p)*(carrito[p['id_producto']] ?? 0));
+      s + precio(p)*(carrito[int.tryParse(p['id_producto'].toString()) ?? 0] ?? 0));
 
   Future<void> confirmarCompra() async {
     if (idCliente == null || trabajando || carrito.isEmpty) return;
     final opciones = await Navigator.push<Map<String,dynamic>>(context,
-      MaterialPageRoute(builder: (_) => const _LocalCheckout()));
+      MaterialPageRoute(builder: (_) => _LocalCheckout(total: total, unidades: carrito.values.fold<int>(0, (a,b) => a+b))));
     if (opciones == null || !mounted) return;
     setState(() => trabajando = true);
     try {
@@ -786,7 +788,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               _tituloSeccion('Carrito', 'Revisa tus productos antes de realizar el pedido.',
                 Icons.shopping_cart_outlined),
               for (final p in productos.where((p)=>
-                carrito.containsKey(p['id_producto'])))
+                carrito.containsKey(int.tryParse(p['id_producto'].toString()) ?? 0)))
                 repuesto(p),
               if (carrito.isEmpty) estadoVacio(Icons.shopping_bag_outlined, 'Tu carrito está vacío', 'Encuentra los repuestos que necesitas.', comprar: true)
               else Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -838,7 +840,9 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
 }
 
 class _LocalCheckout extends StatefulWidget {
-  const _LocalCheckout();
+  final double total;
+  final int unidades;
+  const _LocalCheckout({required this.total, required this.unidades});
   @override
   State<_LocalCheckout> createState()=>_LocalCheckoutState();
 }
@@ -878,12 +882,28 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('Confirmar pedido')),
     body:ListView(padding:const EdgeInsets.all(16),children:[
-      const Text('Revisa tus datos antes de confirmar el pedido.'),
-      const SizedBox(height:15),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [AppColors.navy, AppColors.navySoft]),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('RESUMEN DE COMPRA', style: TextStyle(color: AppColors.gold, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          Text('${widget.unidades} unidades', style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 6),
+          Text('S/ '+widget.total.toStringAsFixed(2), style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          const Text('Subtotal de productos', style: TextStyle(color: Colors.white70, fontSize: 12)),
+        ]),
+      ),
+      const SizedBox(height: 24),
+      const Text('01  Entrega', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 12),
       DropdownButtonFormField<String>(
         initialValue:entrega,
-        decoration:const InputDecoration(labelText:'Entrega',
-          border:OutlineInputBorder()),
+        decoration:const InputDecoration(labelText:'Entrega', prefixIcon: Icon(Icons.local_shipping_outlined)),
         items:const [
           DropdownMenuItem(value:'Recojo en tienda',child:Text('Recojo en tienda')),
           DropdownMenuItem(value:'Delivery',child:Text('Delivery')),
@@ -895,14 +915,14 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
           (referencia,'Referencia'),
         ]) Padding(padding:const EdgeInsets.only(top:10),
           child:TextField(controller:campo.$1,
-            decoration:InputDecoration(labelText:campo.$2,
-              border:const OutlineInputBorder()))),
+            decoration:InputDecoration(labelText:campo.$2))),
       ],
-      const SizedBox(height:15),
+      const SizedBox(height:24),
+      const Text('02  Método de pago', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+      const SizedBox(height:12),
       DropdownButtonFormField<String>(
         initialValue:metodo,
-        decoration:const InputDecoration(labelText:'Método de pago',
-          border:OutlineInputBorder()),
+        decoration:const InputDecoration(labelText:'Método de pago', prefixIcon: Icon(Icons.payments_outlined)),
         items:const [
           DropdownMenuItem(value:'Efectivo',child:Text('Efectivo')),
           DropdownMenuItem(value:'Yape',child:Text('Yape')),
@@ -910,8 +930,10 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
           DropdownMenuItem(value:'Transferencia',child:Text('Transferencia')),
         ],onChanged:(v){if(v!=null)setState(()=>metodo=v);}),
       const SizedBox(height:12),
-      const Text('Elegir un método de pago NO cobra automáticamente. '
-        'El administrador deberá verificarlo.'),
+      const Card(child: Padding(padding: EdgeInsets.all(16), child: Row(children: [
+        Icon(Icons.info_outline, color: AppColors.goldDark), SizedBox(width: 12),
+        Expanded(child: Text('El pago se verifica en la tienda. No se realiza ningún cobro automático.')),
+      ]))),
       const SizedBox(height:24),
       FilledButton.icon(onPressed:aceptar,
         icon:const Icon(Icons.check_circle_outline),
