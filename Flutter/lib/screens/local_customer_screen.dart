@@ -463,6 +463,48 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     ]);
   }
 
+  Future<void> verRepuesto(Map<String,dynamic> p) async {
+    final id = int.tryParse(p['id_producto'].toString()) ?? 0;
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+      showDragHandle: true, useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, actualizar) {
+        final cantidad = carrito[id] ?? 0;
+        final disponible = stock(p);
+        return SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(height: 180, child: MetalSurface(dark: false, child: foto(p['imagen_url']?.toString() ?? ''))),
+            const SizedBox(height: 18),
+            Text(p['nombre_producto'].toString(), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Text([p['nombre_marca'], p['nombre_categoria']].where((v) => v != null).join(' · '), style: const TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 12),
+            Text('S/ '+precio(p).toStringAsFixed(2), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Text(disponible > 0 ? '$disponible unidades disponibles' : 'Producto agotado', style: TextStyle(color: disponible > 0 ? AppColors.success : AppColors.danger, fontWeight: FontWeight.w700)),
+            if ((p['descripcion']?.toString() ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(p['descripcion'].toString()),
+            ],
+            const SizedBox(height: 20),
+            FilledButton.icon(onPressed: trabajando || cantidad >= disponible ? null : () async {
+              final operacion = cambiar(p, 1);
+              actualizar(() {});
+              await operacion;
+              if (ctx.mounted) actualizar(() {});
+            }, icon: const Icon(Icons.add_shopping_cart_rounded), label: Text(cantidad > 0 ? 'Agregar otra unidad ($cantidad en carrito)' : 'Agregar al carrito')),
+            const SizedBox(height: 10),
+            if (cantidad > 0) OutlinedButton.icon(onPressed: trabajando ? null : () {
+              Navigator.pop(ctx);
+              setState(() => tab = 1);
+            }, icon: const Icon(Icons.shopping_bag_outlined), label: const Text('Ver mi carrito')),
+          ]));
+      }));
+  }
+
+  void limpiarFiltros() {
+    setState(() { buscar.clear(); marcaFiltro = ''; categoriaFiltro = ''; });
+  }
+
   Widget tarjetaCatalogo(Map<String,dynamic> p) {
     final id = int.tryParse(p['id_producto'].toString()) ?? 0;
     final qty = carrito[id] ?? 0;
@@ -476,16 +518,16 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: Stack(fit: StackFit.expand, children: [
+          Expanded(child: InkWell(onTap: () => verRepuesto(p), borderRadius: BorderRadius.circular(16), child: Stack(fit: StackFit.expand, children: [
             MetalSurface(dark: false, radius: 16, padding: const EdgeInsets.all(12),
               child: foto(p['imagen_url']?.toString() ?? '')),
             Positioned(top: 7, left: 7, right: 7, child: Align(alignment: Alignment.centerLeft,
               child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
                 child: Text(marca, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AppColors.goldDark, fontWeight: FontWeight.w800))))),
-          ])),
+          ]))),
           const SizedBox(height: 10),
-          Text(nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800)),
+          GestureDetector(onTap: () => verRepuesto(p), child: Text(nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800))),
           const SizedBox(height: 5),
           Text(disponible > 0 ? '$disponible disponibles' : 'Agotado', style: TextStyle(fontSize: 11, color: disponible > 0 ? AppColors.success : AppColors.danger)),
           const SizedBox(height: 6),
@@ -494,7 +536,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           if (qty == 0)
             FilledButton.icon(onPressed: trabajando || disponible == 0 ? null : () => cambiar(p, 1),
               style: FilledButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 8)),
-              icon: const Icon(Icons.add_shopping_cart_rounded, size: 17), label: const Text('Agregar'))
+              icon: const Icon(Icons.add_shopping_cart_rounded, size: 17), label: Text(disponible > 0 ? 'Agregar' : 'Agotado'))
           else
             Container(decoration: BoxDecoration(color: AppColors.goldSoft, borderRadius: BorderRadius.circular(14)),
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -744,10 +786,12 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
             0 => [
               RevealOnMount(child: portadaTienda()),
               TextField(controller:buscar,
-                decoration:const InputDecoration(
-                  labelText:'Buscar repuesto',prefixIcon:Icon(Icons.search)),
+                decoration:InputDecoration(
+                  labelText:'Buscar por nombre, marca o categoría',prefixIcon:const Icon(Icons.search), suffixIcon: buscar.text.isEmpty ? null : IconButton(onPressed: () => setState(() => buscar.clear()), tooltip: 'Borrar búsqueda', icon: const Icon(Icons.close))),
                 onChanged:(_)=>setState((){})),
               const SizedBox(height:14),
+              const Text('Marcas', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height:6),
               SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
                 for (final marca in ['', ...productos.map((p) => p['nombre_marca']?.toString() ?? '').where((m) => m.isNotEmpty).toSet()])
                   Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
@@ -757,6 +801,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                   )),
               ])),
               const SizedBox(height: 8),
+              const Text('Categorías', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height:6),
               SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
                 for (final categoria in ['', ...productos.map((p) => p['nombre_categoria']?.toString() ?? '').where((c) => c.isNotEmpty).toSet()])
                   Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
@@ -777,7 +823,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 mainAxisSpacing: 14, crossAxisSpacing: 12, mainAxisExtent: MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 380 : 330,
                 children: [for (final p in filtrados) tarjetaCatalogo(p)],
               )),
-              if (filtrados.isEmpty) estadoVacio(Icons.search_off_rounded, 'Sin resultados', 'Prueba otro nombre o marca.'),
+              if (filtrados.isEmpty) estadoVacio(Icons.search_off_rounded, 'Sin resultados', 'Prueba otro nombre, marca o categoría.'),
+              if (buscar.text.isNotEmpty || marcaFiltro.isNotEmpty || categoriaFiltro.isNotEmpty) TextButton.icon(onPressed: limpiarFiltros, icon: const Icon(Icons.filter_alt_off_outlined), label: const Text('Limpiar filtros')),
             ],
             1 => [
               _tituloSeccion('Carrito', 'Revisa tus productos antes de realizar el pedido.',
@@ -819,7 +866,9 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
             ],
           }))),
       ]),
-      bottomNavigationBar:NavigationBar(
+      bottomNavigationBar:Column(mainAxisSize: MainAxisSize.min, children: [
+        if (tab == 0 && carrito.isNotEmpty) Material(color: Colors.white, child: SafeArea(top: false, bottom: false, child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 8), child: FilledButton.icon(onPressed: trabajando ? null : () => setState(() => tab = 1), icon: const Icon(Icons.shopping_bag_outlined), label: Text('Ver carrito · S/ '+total.toStringAsFixed(2))))),
+        NavigationBar(
         selectedIndex:tab,
         onDestinationSelected:(v)=>setState(()=>tab=v),
         destinations:[
@@ -830,6 +879,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           const NavigationDestination(icon:Icon(Icons.receipt_long_outlined),
             selectedIcon:Icon(Icons.receipt_long), label:'Pedidos'),
         ]),
+      ]),
     );
   }
 }
