@@ -144,13 +144,13 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     try {
       final r = await LocalCustomerSync().conClave(idCliente!, password);
       if (r.enviados > 0 && mounted) {
-        aviso('MySQL confirmó ' + r.enviados.toString() +
-            ' pedido(s). Los pagos siguen pendientes de verificación.');
+        aviso('Se enviaron ' + r.enviados.toString() +
+            ' pedido(s). Los pagos están pendientes de verificación.');
       }
       if (r.errores.isNotEmpty) aviso(r.errores.first);
     } catch (e) {
       // No se elimina ningún pedido local por fallas del servidor.
-      aviso('Pendiente en SQLite: ' +
+      aviso('No se pudieron enviar los pedidos: ' +
           e.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => sincronizando = false);
@@ -165,7 +165,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     try {
       final r = await LocalCustomerSync().reintentar(idCliente!);
       if (r != null && r.enviados > 0) {
-        aviso('MySQL recibió ' + r.enviados.toString() + ' pedido(s).');
+        aviso('Se actualizaron ' + r.enviados.toString() + ' pedido(s).');
       }
     } catch (_) {
       // El servidor puede estar temporalmente apagado. Retener SQLite.
@@ -185,24 +185,23 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     final valores = await showDialog<Map<String,String>>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Sincronizar con MySQL'),
+        title: const Text('Actualizar mis pedidos'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Los pedidos se conservan en este celular. '
-                'Para enviarlos, el servidor PHP/MySQL debe estar disponible. '
-                'El servidor comprueba stock, precios y evita duplicados.'),
+            const Text('Puedes enviar tus pedidos a la tienda para su revisión. '
+                'Se verificarán los productos, precios y disponibilidad.'),
             const SizedBox(height: 12),
             TextField(controller: servidor,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
-                labelText: 'URL de la API PHP',
+                labelText: 'Dirección del servicio de la tienda',
                 hintText: 'https://tu-servidor.com/dorada_api',
                 border: OutlineInputBorder(),
               )),
             const SizedBox(height: 12),
             TextField(controller: claveSync, obscureText: true,
               decoration: const InputDecoration(
-                labelText: 'Contraseña de tu cuenta local',
+                labelText: 'Contraseña de tu cuenta',
                 border: OutlineInputBorder(),
               )),
           ]),
@@ -215,7 +214,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               'servidor': servidor.text.trim(),
               'clave': claveSync.text,
             }),
-            child: const Text('Enviar a MySQL'),
+            child: const Text('Actualizar pedidos'),
           ),
         ],
       ),
@@ -229,7 +228,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     try {
       final url = ApiServerAddress.normalizar(valores['servidor'] ?? '');
       if (url.isEmpty) {
-        throw StateError('Escribe la dirección de PHP/MySQL.');
+        throw StateError('Ingresa la dirección del servicio de la tienda.');
       }
       final uri = Uri.parse(url);
       final host = uri.host.toLowerCase();
@@ -250,16 +249,16 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
       if (!mounted) return;
       if (r.errores.isEmpty) {
         aviso(r.enviados == 0
-            ? 'MySQL está conectado. No hay nuevos pedidos para enviar.'
-            : 'MySQL guardó ' + r.enviados.toString() +
+            ? 'Tus pedidos están actualizados.'
+            : 'Se enviaron ' + r.enviados.toString() +
                 ' pedido(s). Puedes comprobarlos en el dashboard.');
       } else {
-        aviso('MySQL recibió ' + r.enviados.toString() +
-            ' pedido(s), pero quedan pendientes: ' + r.errores.first);
+        aviso('Se enviaron ' + r.enviados.toString() +
+            ' pedido(s), pero aún quedan pendientes: ' + r.errores.first);
       }
     } catch (e) {
       if (!validado) ApiService.configurarServidor(original);
-      aviso('No se confirmó en MySQL. Se conserva en SQLite: ' +
+      aviso('No se pudo actualizar la información. Tus pedidos se conservaron: ' +
           e.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => sincronizando = false);
@@ -532,7 +531,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 p['nombre_producto'].toString().toLowerCase().contains(
                   buscar.text.trim().toLowerCase())))
                 repuesto(p),
-              if (productos.isEmpty)const Text('No hay productos locales.'),
+              if (productos.isEmpty)const Text('No hay productos disponibles.'),
             ],
             1 => [
               const Text('Carrito',style:TextStyle(
@@ -550,7 +549,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 onPressed:carrito.isEmpty || trabajando?null:confirmarCompra,
                 icon:const Icon(Icons.shopping_bag_outlined),
                 label:const Text('Realizar pedido')),
-              const Text('El pago estará sujeto a verificación.'),
+              const Text('Los pagos se verifican antes de confirmar el pedido.'),
 
             ],
             _ => [
