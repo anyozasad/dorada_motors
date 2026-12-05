@@ -301,13 +301,18 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     if (idCliente == null || trabajando) return;
     final id = int.tryParse(p['id_producto'].toString()) ?? 0;
     final qty = (carrito[id] ?? 0) + delta;
-    if (qty < 0 || qty > stock(p)) {
+    if (qty < 0 || (delta > 0 && qty > stock(p))) {
       aviso('Cantidad no disponible en el inventario');
       return;
     }
-    final anterior = Map<int,int>.from(carrito);
     final nuevos = Map<int,int>.from(carrito);
     if (qty == 0) { nuevos.remove(id); } else { nuevos[id] = qty; }
+    await guardarCarrito(nuevos);
+  }
+
+  Future<void> guardarCarrito(Map<int,int> nuevos) async {
+    if (idCliente == null || trabajando) return;
+    final anterior = Map<int,int>.from(carrito);
     setState(() { carrito = nuevos; trabajando = true; });
     try {
       await OfflineDatabase.guardar('carrito-cliente-local:$idCliente',
@@ -322,11 +327,33 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     }
   }
 
+  Map<int, int> get existencias => {
+    for (final p in productos)
+      (int.tryParse(p['id_producto'].toString()) ?? 0): stock(p),
+  };
+
+  List<int> get articulosRetirados {
+    final actuales = existencias;
+    return carrito.keys.where((id) => !actuales.containsKey(id)).toList();
+  }
+
+  bool get carritoValido {
+    final actuales = existencias;
+    return carrito.isNotEmpty && carrito.entries.every((e) =>
+        e.value > 0 && e.value <= (actuales[e.key] ?? 0));
+  }
+
   double get total => productos.fold<double>(0,(s,p) =>
       s + precio(p)*(carrito[int.tryParse(p['id_producto'].toString()) ?? 0] ?? 0));
 
   Future<void> confirmarCompra() async {
     if (idCliente == null || trabajando || carrito.isEmpty) return;
+    await cargar();
+    if (!mounted || idCliente == null || trabajando) return;
+    if (!carritoValido) {
+      aviso('Revisa las cantidades y los artículos retirados antes de comprar.');
+      return;
+    }
     final opciones = await Navigator.push<Map<String,dynamic>>(context,
       MaterialPageRoute(builder: (_) => _LocalCheckout(total: total, unidades: carrito.values.fold<int>(0, (a,b) => a+b))));
     if (opciones == null || !mounted) return;
@@ -375,7 +402,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   }
 
   Future<void> salir() async {
-    if (!await confirmarCierreSesion(context) || !mounted) return;
+    if (trabajando || !await confirmarCierreSesion(context) || !mounted || trabajando) return;
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
       return;
@@ -385,6 +412,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
       correo.clear();clave.clear();nombre.clear();apellido.clear();
       pendientesMysql=0;
       telefono.clear();buscar.clear();nuevo=false;
+      marcaFiltro='';categoriaFiltro='';portadaActual=0;
     });
   }
 
@@ -750,7 +778,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 : Icons.cloud_upload_outlined)),
           IconButton(tooltip:'Actualizar',onPressed:cargar,
             icon:const Icon(Icons.refresh)),
-          IconButton(tooltip:'Cerrar sesión',onPressed:salir,
+          IconButton(tooltip:'Cerrar sesión',onPressed:trabajando ? null : salir,
             icon:const Icon(Icons.logout)),
         ]),
       body:Column(children:[
@@ -832,6 +860,17 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               for (final p in productos.where((p)=>
                 carrito.containsKey(int.tryParse(p['id_producto'].toString()) ?? 0)))
                 repuesto(p),
+              for (final id in articulosRetirados) Card(child: ListTile(
+                leading: const Icon(Icons.inventory_2_outlined, color: AppColors.danger),
+                title: const Text('Producto ya no disponible'),
+                subtitle: Text('${carrito[id]} unidades en el carrito'),
+                trailing: IconButton(tooltip: 'Retirar producto', onPressed: trabajando ? null : () {
+                  final nuevos = Map<int,int>.from(carrito)..remove(id);
+                  guardarCarrito(nuevos);
+                }, icon: const Icon(Icons.delete_outline_rounded)),
+              )),
+              if (carrito.isNotEmpty && !carritoValido)
+                const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Algunos productos ya no tienen suficiente stock. Retíralos o reduce las cantidades para continuar.', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700))),
               if (carrito.isEmpty) estadoVacio(Icons.shopping_bag_outlined, 'Tu carrito está vacío', 'Encuentra los repuestos que necesitas.', comprar: true)
               else Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const Text('Resumen del pedido', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
@@ -843,7 +882,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                   Text('S/ '+total.toStringAsFixed(2), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
                 ]),
                 const SizedBox(height: 16),
-                FilledButton.icon(onPressed: trabajando ? null : confirmarCompra, icon: const Icon(Icons.arrow_forward_rounded), label: const Text('Realizar pedido')),
+                FilledButton.icon(onPressed: trabajando || !carritoValido ? null : confirmarCompra, icon: const Icon(Icons.arrow_forward_rounded), label: const Text('Realizar pedido')),
                 const SizedBox(height: 10),
                 const Text('Los pagos se verifican antes de confirmar el pedido.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppColors.muted)),
               ]))),
