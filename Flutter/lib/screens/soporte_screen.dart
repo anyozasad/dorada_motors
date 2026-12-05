@@ -67,7 +67,7 @@ class _SoporteScreenState extends State<SoporteScreen> {
       _solicitudes = listado;
       _cargando = false;
       _error = copiaLocal && listado.isEmpty
-          ? 'Sin internet. Puedes crear una consulta y se guardará en el teléfono.'
+          ? 'No se pudieron cargar tus consultas. Puedes guardar una nueva solicitud.'
           : null;
     });
   }
