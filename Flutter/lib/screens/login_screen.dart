@@ -77,11 +77,42 @@ class _LoginScreenState extends State<LoginScreen> {
       final existe = await AdminOfflineRepository.estaConfigurado();
       if (!mounted) return;
       if (!existe) {
-        throw StateError(
-          'El acceso administrativo no está habilitado en este dispositivo. '
-          'Inicia sesión con la cuenta de tu empresa desde la aplicación conectada.',
+        // El primer acceso independiente es un alta explícita del propietario.
+        // No es una autenticación PHP ni permite entrar a una cuenta remota.
+        // Si una API está configurada, nunca crear otro administrador por
+        // un error de red o por una contraseña rechazada por el servidor.
+        if (!_usaCuentaLocal) {
+          throw StateError('No se pudo verificar tu cuenta administrativa. Inténtalo nuevamente.');
+        }
+        if (clave.length < 8) {
+          throw StateError('La contraseña debe tener al menos 8 caracteres.');
+        }
+        final autorizado = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Activar administración'),
+            content: const Text(
+              'Si eres el propietario de esta instalación, confirma la creación '
+              'del acceso administrativo de este dispositivo con la contraseña '
+              'que acabas de escribir. Los registros se guardarán en este equipo; '
+              'no se vincularán a la cuenta del servidor.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Activar y entrar'),
+              ),
+            ],
+          ),
         );
-      } else if (!await AdminOfflineRepository.comprobarAcceso(clave)) {
+        if (autorizado != true || !mounted) return;
+        await AdminOfflineRepository.crearAcceso(clave);
+      }
+      if (!await AdminOfflineRepository.comprobarAcceso(clave)) {
         throw StateError('Contraseña incorrecta. Comprueba los datos de tu cuenta.');
       }
       if (!mounted) return;
