@@ -311,7 +311,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
         });
     } catch (_) {
       if (mounted) setState(() => carrito = anterior);
-      aviso('No se pudo guardar el carrito en SQLite');
+      aviso('No se pudo guardar el carrito. Inténtalo nuevamente.');
     }
   }
 
