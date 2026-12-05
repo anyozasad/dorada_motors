@@ -424,30 +424,38 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   Widget build(BuildContext context) {
     if (idCliente == null) {
       return Scaffold(
-        appBar:AppBar(title:const Text('Tienda local · sin laptop')),
+        appBar:AppBar(title:Text(nuevo ? 'Crear cuenta' : 'Iniciar sesión')),
         body:Center(child:SingleChildScrollView(
           padding:const EdgeInsets.all(20),
           child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:430),
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,
               children:[
-                const Icon(Icons.storefront_outlined,size:56),
-                const SizedBox(height:12),
-                const Text('Compra sin internet',
+                Container(
+                  width: 78, height: 78,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF0E5),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Icon(
+                    nuevo ? Icons.person_add_alt_1_rounded
+                        : Icons.account_circle_outlined,
+                    size: 42, color: const Color(0xFFC94E17),
+                  ),
+                ),
+                const SizedBox(height:18),
+                Text(nuevo ? 'Crea tu cuenta' : 'Bienvenido de nuevo',
                   textAlign:TextAlign.center,
-                  style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
-                const SizedBox(height:10),
-                const Text('El comprador y el administrador comparten '
-                  'los productos, stock y pedidos en SQLite de este celular. '
-                  'No se trata de una cuenta de MySQL.',
-                  textAlign:TextAlign.center),
-                const SizedBox(height:16),
-                SegmentedButton<bool>(
-                  segments:const [
-                    ButtonSegment(value:false,label:Text('Ingresar')),
-                    ButtonSegment(value:true,label:Text('Registrarme')),
-                  ],
-                  selected:{nuevo},
-                  onSelectionChanged:(v)=>setState(()=>nuevo=v.first)),
+                  style:const TextStyle(fontSize:26,
+                    color:Color(0xFF172033),fontWeight:FontWeight.w900)),
+                const SizedBox(height:8),
+                Text(nuevo
+                    ? 'Completa tus datos para registrarte en Dorada Motors.'
+                    : 'Ingresa tus datos para consultar productos y pedidos.',
+                  textAlign:TextAlign.center,
+                  style:const TextStyle(
+                    fontSize:14,color:Color(0xFF667085),height:1.45)),
+                const SizedBox(height:22),
                 if (nuevo)...[
                   TextField(controller:nombre,
                     decoration:const InputDecoration(labelText:'Nombres')),
@@ -462,18 +470,26 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                   decoration:const InputDecoration(labelText:'Correo')),
                 TextField(controller:clave,obscureText:true,
                   decoration:const InputDecoration(
-                    labelText:'Contraseña local (mínimo 8)')),
+                    labelText:'Contraseña (mínimo 8 caracteres)')),
                 const SizedBox(height:18),
                 FilledButton.icon(onPressed:trabajando?null:autenticar,
                   icon:const Icon(Icons.login),
-                  label:Text(trabajando?'Verificando...':
-                    nuevo?'Crear cuenta y entrar':'Abrir mi tienda local')),
+                  label:Text(trabajando?'Guardando...':
+                    nuevo?'Crear cuenta':'Iniciar sesión')),
+                if (!nuevo) ...[
+                  const SizedBox(height:14),
+                  TextButton(
+                    onPressed: trabajando ? null : () =>
+                      setState(() => nuevo = true),
+                    child:const Text('¿No tienes cuenta? Crear cuenta'),
+                  ),
+                ],
               ])))));
     }
     return Scaffold(
-      appBar:AppBar(title:const Text('Dorada Motors · tienda local'),
+      appBar:AppBar(title:const Text('Dorada Motors'),
         actions:[
-          IconButton(tooltip:'Sincronizar con MySQL',
+          IconButton(tooltip:'Actualizar pedidos',
             onPressed:sincronizando?null:sincronizarAhora,
             icon:Icon(sincronizando
                 ? Icons.sync_problem_outlined
@@ -484,14 +500,26 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
             icon:const Icon(Icons.logout)),
         ]),
       body:Column(children:[
-        Container(width:double.infinity,color:const Color(0xFFFFF1D5),
-          padding:const EdgeInsets.all(9),
-          child:Text('SQLite: datos guardados en el celular. '
-            'Pendientes de enviar a MySQL: ' + pendientesMysql.toString() +
-            (sincronizando ? ' · sincronizando...' :
-                ' · toca la nube para sincronizar'),
-            textAlign:TextAlign.center,
-            style:const TextStyle(fontSize:12,fontWeight:FontWeight.bold))),
+        if (pendientesMysql > 0 || sincronizando)
+          Container(
+            width:double.infinity,
+            margin:const EdgeInsets.fromLTRB(12,8,12,0),
+            padding:const EdgeInsets.symmetric(
+              horizontal:14,vertical:10),
+            decoration:BoxDecoration(
+              color:const Color(0xFFFFF0E5),
+              borderRadius:BorderRadius.circular(12)),
+            child:Row(children:[
+              const Icon(Icons.receipt_long_outlined,
+                color:Color(0xFFC94E17),size:19),
+              const SizedBox(width:10),
+              Expanded(child:Text(sincronizando
+                ? 'Actualizando tus pedidos...'
+                : 'Pedidos por enviar: $pendientesMysql',
+                style:const TextStyle(fontSize:12,
+                  fontWeight:FontWeight.w700))),
+            ]),
+          ),
         Expanded(child:ListView(padding:const EdgeInsets.all(12),
           children:switch(tab) {
             0 => [
@@ -521,21 +549,21 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               FilledButton.icon(
                 onPressed:carrito.isEmpty || trabajando?null:confirmarCompra,
                 icon:const Icon(Icons.shopping_bag_outlined),
-                label:const Text('Registrar pedido local')),
-              const Text('El pago se confirma manualmente '
-                'desde el dashboard local del administrador.'),
+                label:const Text('Realizar pedido')),
+              const Text('El pago estará sujeto a verificación.'),
+
             ],
             _ => [
               const Text('Mis pedidos',style:TextStyle(
                 fontWeight:FontWeight.bold,fontSize:22)),
-              Text('Sin confirmar en MySQL: ' +
-                  pendientesMysql.toString(),
+              if (pendientesMysql > 0)
+                Text('Pedidos por enviar: $pendientesMysql',
                   style:const TextStyle(fontSize:13)),
               const SizedBox(height:6),
               OutlinedButton.icon(
                 onPressed:sincronizando?null:sincronizarAhora,
                 icon:const Icon(Icons.cloud_upload_outlined),
-                label:const Text('Sincronizar con MySQL')),
+                label:const Text('Actualizar pedidos')),
               const SizedBox(height:10),
               for (final p in pedidos)Card(child:ListTile(
                 leading:const Icon(Icons.receipt_long_outlined),
@@ -601,9 +629,9 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
   }
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('Confirmar pedido local')),
+    appBar:AppBar(title:const Text('Confirmar pedido')),
     body:ListView(padding:const EdgeInsets.all(16),children:[
-      const Text('Tu pedido se guardará en este celular, sin MySQL.'),
+      const Text('Revisa tus datos antes de confirmar el pedido.'),
       const SizedBox(height:15),
       DropdownButtonFormField<String>(
         initialValue:entrega,
@@ -640,7 +668,7 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
       const SizedBox(height:24),
       FilledButton.icon(onPressed:aceptar,
         icon:const Icon(Icons.check_circle_outline),
-        label:const Text('Confirmar pedido en SQLite')),
+        label:const Text('Confirmar pedido')),
     ]),
   );
 }
