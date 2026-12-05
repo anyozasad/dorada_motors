@@ -77,40 +77,10 @@ class _LoginScreenState extends State<LoginScreen> {
       final existe = await AdminOfflineRepository.estaConfigurado();
       if (!mounted) return;
       if (!existe) {
-        setState(() => _loading = false);
-        final opcion = await showDialog<String>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Configurar acceso de administrador'),
-            content: const Text('Es tu primer ingreso desde este dispositivo. '
-                'Puedes crear una cuenta administrativa aquí o '
-                'vincular la cuenta de tu empresa.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancelar')),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, 'php'),
-                child: const Text('Vincular cuenta')),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, 'local'),
-                child: const Text('Crear acceso')),
-            ],
-          ),
+        throw StateError(
+          'El acceso administrativo no está habilitado en este dispositivo. '
+          'Inicia sesión con la cuenta de tu empresa desde la aplicación conectada.',
         );
-        if (!mounted || opcion == null) return;
-        if (opcion == 'php') {
-          await _configurarServidor();
-          if (!ApiService.requiereConfigurarServidorEnAndroid && mounted) {
-            await _loginServidor();
-          }
-          return;
-        }
-        if (clave.length < 8) {
-          throw StateError('La contraseña local debe tener 8 caracteres o más.');
-        }
-        setState(() => _loading = true);
-        await AdminOfflineRepository.crearAcceso(clave);
       } else if (!await AdminOfflineRepository.comprobarAcceso(clave)) {
         throw StateError('Contraseña incorrecta. Comprueba los datos de tu cuenta.');
       }
