@@ -2,15 +2,15 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 class AppColors {
-  static const background = Color(0xFFF6F7F9);
+  static const background = Color(0xFFF2F3F5);
   static const surface = Colors.white;
   static const ink = Color(0xFF172033);
   static const muted = Color(0xFF667085);
   static const navy = Color(0xFF151820);
   static const navySoft = Color(0xFF2A3039);
-  static const gold = Color(0xFFFF6A00);
-  static const goldDark = Color(0xFFC94E17);
-  static const goldSoft = Color(0xFFFFF0E5);
+  static const gold = Color(0xFFFFA626);
+  static const goldDark = Color(0xFF9B4D08);
+  static const goldSoft = Color(0xFFFFF2DB);
   static const border = Color(0xFFE6E8EE);
   static const success = Color(0xFF17854B);
   static const danger = Color(0xFFD92D20);
@@ -57,12 +57,23 @@ class AppTheme {
         labelLarge: TextStyle(fontWeight: FontWeight.w800),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppColors.navy,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
-        foregroundColor: AppColors.ink,
-        titleTextStyle: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: AppColors.ink),
+        foregroundColor: Colors.white,
+        titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: AppColors.border)),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.navy, foregroundColor: Colors.white, elevation: 3,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -115,21 +126,21 @@ class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 72,
-        backgroundColor: Colors.white,
+        height: 74,
+        backgroundColor: AppColors.navy,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.goldSoft,
+        indicatorColor: AppColors.gold,
         elevation: 0,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontSize: 11,
             fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600,
-            color: states.contains(WidgetState.selected) ? AppColors.ink : AppColors.muted,
+            color: states.contains(WidgetState.selected) ? Colors.white : Colors.white60,
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
-            color: states.contains(WidgetState.selected) ? AppColors.navy : AppColors.muted,
+            color: states.contains(WidgetState.selected) ? AppColors.navy : Colors.white70,
             size: 24,
           ),
         ),
