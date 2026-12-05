@@ -19,16 +19,19 @@ void main() {
     });
     await tester.pumpWidget(const MaterialApp(home: LocalCustomerScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Tienda local · sin laptop'), findsOneWidget);
-    expect(find.text('Compra sin internet'), findsOneWidget);
-    expect(find.text('Ingresar'), findsOneWidget);
+    expect(find.text('Bienvenido de nuevo'), findsOneWidget);
+    expect(find.text('Compra sin internet'), findsNothing);
+    expect(find.byType(SegmentedButton<bool>), findsNothing);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Registrarme'));
+    final crear = find.text('¿No tienes cuenta? Crear cuenta');
+    await tester.ensureVisible(crear);
+    await tester.tap(crear);
     await tester.pumpAndSettle();
     expect(find.text('Nombres'), findsOneWidget);
     expect(find.text('Apellidos'), findsOneWidget);
-    expect(find.text('Crear cuenta y entrar'), findsOneWidget);
+    expect(find.text('Crea tu cuenta'), findsOneWidget);
+    expect(find.text('Crear cuenta'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -51,9 +54,10 @@ void main() {
       await tester.tap(find.text('Crear cuenta'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tienda local · sin laptop'), findsOneWidget);
-      expect(find.text('Crear cuenta y entrar'), findsOneWidget);
-      expect(find.text('Conectar con Dorada Motors'), findsNothing);
+      expect(find.text('Crea tu cuenta'), findsOneWidget);
+      expect(find.text('Crear cuenta'), findsWidgets);
+      expect(find.text('Compra sin internet'), findsNothing);
+      expect(find.text('Vincular cuenta de la empresa'), findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -110,7 +114,8 @@ void main() {
     // SQLite abre el archivo. pumpAndSettle NO debe usarse porque ese
     // indicador se anima indefinidamente y provoca un falso timeout.
     await tester.pump(const Duration(milliseconds: 120));
-    expect(find.text('Administrador sin laptop'), findsOneWidget);
+    expect(find.text('Administración Dorada Motors'), findsOneWidget);
+    expect(find.textContaining('sin laptop'), findsNothing);
     expect(find.textContaining('192.168'), findsNothing);
     expect(tester.takeException(), isNull);
   });
