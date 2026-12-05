@@ -2687,7 +2687,7 @@ select:focus-visible,textarea:focus-visible{
   <?php endif; ?>
   <?php if(rolActual()==="Administrador"): ?>
   <a href="#respaldo-celular" class="nav-main">
-   <span class="nav-icon">▣</span><span>Datos del celular</span>
+   <span class="nav-icon">▣</span><span>Copias de seguridad</span>
   </a>
   <?php endif; ?>
   <?php if(puede("configuracion")): ?>
@@ -2695,7 +2695,7 @@ select:focus-visible,textarea:focus-visible{
   <?php endif; ?>
  </nav>
  <div class="motto">“Potencia, Calidad y Confianza en Cada Repuesto”</div>
- <div class="sidebar-bottom"><strong>ADN Import's</strong>Dorada Motors · Panel v5.0<br>Interfaz simplificada · PHP + MySQL</div>
+ <div class="sidebar-bottom"><strong>ADN Import's</strong>Dorada Motors · Gestión comercial</div>
 </aside>
 
 <main class="main">
@@ -2732,7 +2732,7 @@ select:focus-visible,textarea:focus-visible{
   <h1>¡Bienvenido, <?= h(explode(" ", $adminNombre)[0] ?: "Administrador") ?>!</h1>
   <p>Gestiona clientes, ventas, catálogo, inventario, compras y reportes desde un solo lugar.</p>
   <div class="hero-tags">
-   <span>● PHP y MySQL</span><span id="liveStatus" role="status" aria-live="polite">● Consultando datos...</span>
+   <span>● Gestión comercial</span><span id="liveStatus" role="status" aria-live="polite">● Consultando datos...</span>
   </div>
  </div>
  <div class="hero-brand">
@@ -2771,7 +2771,7 @@ select:focus-visible,textarea:focus-visible{
 <?php if(puede("reportes")): ?>
 <section class="cashflow-strip" aria-label="Estado real de cobranza">
  <a class="cashflow-card" href="<?= puede("pagos") ? "#pagos" : "#reportes" ?>">
-  <div class="cashflow-top"><span class="cashflow-label">✓ Cobros confirmados</span><span class="badge">MySQL en vivo</span></div>
+  <div class="cashflow-top"><span class="cashflow-label">✓ Cobros confirmados</span><span class="badge">Cobros registrados</span></div>
   <div class="cashflow-amount" id="metricCobrado">S/ <?= number_format($cobrado,2) ?></div>
   <p>Pagos confirmados por administración, sin contar pedidos cancelados.</p>
   <div class="cashflow-track" role="progressbar" aria-label="Porcentaje cobrado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= (int)round($porcentajeCobrado) ?>" id="cobrosProgreso"><div class="cashflow-fill" id="cobrosBarra" style="width:<?= number_format($porcentajeCobrado,1,'.','') ?>%"></div></div>
@@ -2857,22 +2857,22 @@ select:focus-visible,textarea:focus-visible{
  <div class="section-intro">
   <div>
    <h2>Copias guardadas desde el APK</h2>
-   <p>Consulta los datos comerciales respaldados desde SQLite en MySQL.</p>
+   <p>Consulta las copias de seguridad recibidas desde dispositivos autorizados.</p>
   </div>
   <span class="badge"><?= count($copiasCelular) ?> dispositivo(s)</span>
  </div>
  <div class="detail-card" style="margin-bottom:16px">
   <strong>¿Qué datos muestra?</strong>
-  <p>Estos son respaldos verificados de la base SQLite del celular.
-   <b>No se mezclan automáticamente con las tablas operativas del dashboard PHP</b>:
+  <p>Estos son respaldos verificados de los datos de cada dispositivo.
+   <b>Los respaldos no modifican automáticamente las operaciones del negocio</b>:
    sus productos, pedidos y stock conservan identificadores independientes.
    No se transfieren contraseñas ni huellas de acceso.
-   Desde el APK, abre el administrador local y utiliza
-   «Respaldar datos SQLite en MySQL» cuando el servidor esté disponible.</p>
+   Desde la aplicación, utiliza la opción
+   «Guardar copia de seguridad» para enviar los datos pendientes.</p>
  </div>
  <?php if(!$copiasCelular): ?>
   <div class="empty-state">Todavía no hay copias recibidas desde el celular.
-   El dashboard PHP sigue funcionando con sus propias tablas de MySQL.</div>
+   El panel conserva los registros operativos independientemente de estas copias.</div>
  <?php else: ?>
   <div class="table-wrap">
    <table id="tablaRespaldosCelular">
@@ -2906,7 +2906,7 @@ select:focus-visible,textarea:focus-visible{
     Últimos pedidos locales · <?= h($copia["dispositivo"]) ?>…
    </summary>
    <div class="table-wrap" style="margin-top:12px">
-    <table><thead><tr><th>Pedido en SQLite</th><th>Estado local</th><th>Total</th></tr></thead>
+    <table><thead><tr><th>Pedido respaldado</th><th>Estado</th><th>Total</th></tr></thead>
     <tbody>
     <?php foreach($copia["ultimos"] as $pedidoLocal): ?>
      <tr>
@@ -2957,7 +2957,7 @@ select:focus-visible,textarea:focus-visible{
     <div>
      <input id="archivoImagenProducto" type="file" name="imagen_archivo"
             accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-     <small>Elige una foto JPG, PNG o WEBP (hasta 3 MB). Al guardar, se conserva en PHP/MySQL y el cliente la verá al actualizar el catálogo.</small>
+     <small>Elige una foto JPG, PNG o WEBP (hasta 3 MB). Al guardar, estará disponible para los clientes al actualizar el catálogo.</small>
     </div>
    </div>
   </div>
@@ -4042,7 +4042,7 @@ async function actualizarDashboardEnVivo(manual=false){
    // Si está editando algún formulario, JAMÁS descartamos sus datos.
    if(!formularioAdminModificado && document.visibilityState==='visible'){
     const estado=document.getElementById('liveStatus');
-    if(estado) estado.textContent='● Sincronizando registros con MySQL...';
+    if(estado) estado.textContent='● Actualizando información...';
     window.location.reload();
     return;
    }
