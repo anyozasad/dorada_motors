@@ -24,7 +24,25 @@ class DoradaMotorsApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Dorada Motors',
       theme: AppTheme.light,
+      builder: (context, child) => AppSystemInsets(child: child ?? const SizedBox.shrink()),
       home: const AppRoot(),
+    );
+  }
+}
+
+/// Reserve Android's system navigation area for every route and overlay.
+class AppSystemInsets extends StatelessWidget {
+  final Widget child;
+  const AppSystemInsets({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: AppColors.background,
+      child: SafeArea(
+        top: false,
+        child: child,
+      ),
     );
   }
 }
