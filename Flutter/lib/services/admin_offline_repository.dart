@@ -246,6 +246,38 @@ class AdminOfflineRepository {
     base['clientes'] = usuarios;
   });
 
+  /// Change only the current customer's credential, preserving all business data.
+  static Future<void> cambiarClaveComprador(int id, {
+    required String actual, required String nueva,
+  }) => _mutar((base) async {
+    if (nueva.length < 8 || nueva.length > 128 || nueva.trim().isEmpty) {
+      throw StateError('La nueva contraseña requiere entre 8 y 128 caracteres');
+    }
+    if (actual == nueva) throw StateError('Elige una contraseña diferente');
+    final usuarios = _filas(base, 'clientes');
+    if (!usuarios.any((p) => _entero(p['id_usuario']) == id && p['estado'] == 'Activo')) {
+      throw StateError('Cuenta no disponible');
+    }
+    final llaves = _filas(base, 'accesos_clientes');
+    final i = llaves.indexWhere((p) => _entero(p['id_usuario']) == id);
+    if (i < 0) throw StateError('Cuenta no disponible');
+    final salt = llaves[i]['salt']?.toString() ?? '';
+    final huella = llaves[i]['hash']?.toString() ?? '';
+    final a = utf8.encode(_hash(actual, salt));
+    final b = utf8.encode(huella);
+    var diferencia = a.length ^ b.length;
+    for (var j = 0; j < min(a.length, b.length); j++) {
+      diferencia |= a[j] ^ b[j];
+    }
+    if (salt.isEmpty || huella.isEmpty || diferencia != 0) {
+      throw StateError('La contraseña actual no es correcta');
+    }
+    final random = Random.secure();
+    final nuevoSalt = base64Encode(List<int>.generate(24, (_) => random.nextInt(256)));
+    llaves[i] = {'id_usuario': id, 'salt': nuevoSalt, 'hash': _hash(nueva, nuevoSalt)};
+    base['accesos_clientes'] = llaves;
+  });
+
   static Future<Map<String, dynamic>> estado() async {
     _soloDispositivo();
     final contenido = await OfflineDatabase.leer(scope, _estadoNombre);
