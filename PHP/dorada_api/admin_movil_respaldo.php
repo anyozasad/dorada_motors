@@ -57,6 +57,29 @@ if ($metodo === 'POST' && $accion === 'respaldo_local_guardar' ||
                 'mensaje'=>'El respaldo incluye información de acceso prohibida'],422);
         }
     }
+    // Validar también claves anidadas. Un cliente manipulado podría
+    // enviar hashes o contraseñas dentro de productos/clientes aunque
+    // no existan entre las claves principales del respaldo.
+    $nodos = 0;
+    $inspeccionar = function ($valor, int $profundidad = 0) use (&$inspeccionar, &$nodos): void {
+        if (++$nodos > 30000 || $profundidad > 20) {
+            movilResponder(['estado'=>false,
+                'mensaje'=>'El respaldo contiene demasiados registros'],413);
+        }
+        if (!is_array($valor)) return;
+        foreach ($valor as $clave => $item) {
+            if (is_string($clave) && preg_match(
+                '/^(?:contrasena|contraseña|password|hash|salt|token|api_key|secret)$/iu',
+                $clave
+            )) {
+                movilResponder(['estado'=>false,
+                    'mensaje'=>'El respaldo incluye información de acceso prohibida'],422);
+            }
+            if (is_array($item)) $inspeccionar($item, $profundidad + 1);
+        }
+    };
+    $inspeccionar($respaldo);
+
     $texto = json_encode($respaldo,
         JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
     if ($texto === false || strlen($texto) > 2 * 1024 * 1024) {
