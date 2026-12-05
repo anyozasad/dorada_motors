@@ -18,6 +18,7 @@ import '../services/api_server_address.dart';
 import '../services/local_store.dart';
 import '../services/product_image_url.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui_motion.dart';
 import '../widgets/product_image.dart';
 import 'admin_mobile_forms.dart';
 import 'admin_mobile_purchase_form.dart';
@@ -1270,23 +1271,22 @@ class _AdminMobileDashboardScreenState
             padding: const EdgeInsets.symmetric(
                 horizontal: 13, vertical: 11),
             decoration: BoxDecoration(
-              color: widget.modoLocal
-                  ? AppColors.goldSoft : const Color(0xFFEAF7EF),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: widget.modoLocal
-                    ? const Color(0xFFFFD5B7)
-                    : const Color(0xFFB8E4CC),
-              ),
+              gradient: const LinearGradient(
+                colors: [AppColors.navy, AppColors.navySoft],
+                begin: Alignment.topLeft, end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(color: AppColors.navy.withValues(alpha: .10),
+                  blurRadius: 16, offset: const Offset(0, 6)),
+              ],
             ),
             child: Row(children: [
               Icon(
                 widget.modoLocal
                     ? Icons.phone_android_rounded
                     : Icons.cloud_done_outlined,
-                color: widget.modoLocal
-                    ? AppColors.goldDark : AppColors.success,
-                size: 23,
+                color: AppColors.gold,
+                size: 27,
               ),
               const SizedBox(width: 10),
               Expanded(child: Column(
@@ -1297,8 +1297,8 @@ class _AdminMobileDashboardScreenState
                         ? 'Panel de administración'
                         : 'Panel de administración',
                     style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w800,
-                        color: AppColors.navy),
+                        fontSize: 15, fontWeight: FontWeight.w900,
+                        color: Colors.white),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -1307,7 +1307,7 @@ class _AdminMobileDashboardScreenState
                             'Cambios guardados en este dispositivo')
                         : 'Datos de la empresa',
                     style: const TextStyle(
-                      fontSize: 11, color: AppColors.navySoft,
+                      fontSize: 12, color: Colors.white70,
                     ),
                   ),
                 ],
@@ -1351,12 +1351,17 @@ class _AdminMobileDashboardScreenState
                 TextButton(onPressed: salir,
                     child: const Text('Cerrar sesión')),
               ]),
-            )) : RefreshIndicator(onRefresh: cargar,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 36),
-                children: contenido(),
-              ))),
+            )) : RevealOnMount(
+              key: ValueKey(vista),
+              duration: Duration(milliseconds:
+                MediaQuery.of(context).disableAnimations ? 0 : 320),
+              beginOffset: const Offset(0, .02),
+              child: RefreshIndicator(onRefresh: cargar,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 36),
+                  children: contenido(),
+                )))),
       ]),
       floatingActionButton: vista == 'productos' &&
               error == null && !cargando
@@ -1369,7 +1374,7 @@ class _AdminMobileDashboardScreenState
         onDestinationSelected: guardando ? null : (i) => navegar(menu[i]),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.dashboard_outlined),
-              label: 'Inicio'),
+              selectedIcon: Icon(Icons.dashboard_rounded), label: 'Inicio'),
           if (permitido('productos')) const NavigationDestination(
               icon: Icon(Icons.inventory_2_outlined), label: 'Productos'),
           if (permitido('pedidos')) const NavigationDestination(
@@ -1415,12 +1420,24 @@ class _AdminMobileDashboardScreenState
                     style:const TextStyle(fontSize:11),
                     maxLines:1,overflow:TextOverflow.ellipsis),
                   const SizedBox(height:4),
-                  Container(width:34,
-                    height:82.0*(importes[i]/maximo).clamp(0.04,1.0).toDouble(),
-                    decoration:BoxDecoration(
-                      color:AppColors.goldDark,
-                      borderRadius:const BorderRadius.vertical(
-                        top:Radius.circular(5)))),
+                  Tooltip(
+                    message: puntos[i]['fecha'].toString() +
+                        ' · S/ ' + importes[i].toStringAsFixed(2),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0,
+                        end: 82.0*(importes[i]/maximo).clamp(0.04,1.0).toDouble()),
+                      duration: Duration(milliseconds:
+                        MediaQuery.of(context).disableAnimations ? 0 : 650),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, height, child) => Container(
+                        width: 34, height: height,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(colors: [
+                            AppColors.gold, AppColors.goldDark],
+                            begin: Alignment.topCenter, end: Alignment.bottomCenter),
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(7)))),
+                    ),
+                  ),
                   const SizedBox(height:5),
                   Text(puntos[i]['fecha'].toString().length>=10
                     ? puntos[i]['fecha'].toString().substring(5,10)
@@ -1452,24 +1469,50 @@ class _AdminMobileDashboardScreenState
       ])));
 
   Widget metrica(String heading, Object? valor, IconData icon) => SizedBox(
-    width: 156, height: 113,
-    child: Card(child: Padding(padding: const EdgeInsets.all(11),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: AppColors.goldDark),
-        const Spacer(),
-        Text((valor ?? 0).toString(), maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        Text(heading, style: const TextStyle(
-          color: AppColors.muted, fontSize: 12)),
-      ]))));
+    width: 156, height: 126,
+    child: Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppColors.border)),
+      child: Padding(padding: const EdgeInsets.all(11),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(color: AppColors.goldSoft,
+              borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: AppColors.goldDark, size: 19)),
+          const Spacer(),
+          AnimatedSwitcher(
+            duration: Duration(milliseconds:
+              MediaQuery.of(context).disableAnimations ? 0 : 220),
+            child: Text((valor ?? 0).toString(),
+              key: ValueKey(valor?.toString() ?? '0'),
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900,
+                color: AppColors.ink))),
+          Text(heading, maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+        ]))));
 
   Widget modulo(String nombre, String detalle, IconData icon,
-      String destino) => Card(child: ListTile(
-        leading: Icon(icon, color: AppColors.goldDark),
-        title: Text(nombre), subtitle: Text(detalle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => navegar(destino)));
+      String destino) => Card(
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(17),
+          side: const BorderSide(color: AppColors.border)),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: AppColors.goldSoft,
+                borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: AppColors.goldDark)),
+          title: Text(nombre, style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text(detalle),
+          trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+          onTap: () => navegar(destino)));
 
   List<Widget> contenido() {
     if (vista == 'mas') return [
