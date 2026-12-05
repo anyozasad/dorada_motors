@@ -360,7 +360,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       });
       if (cambiosPendientes) {
         _message('Hay cambios guardados sin sincronizar. Revisa el stock y '
-            'usa Actualizar cuando se restablezca la conexión.');
+            'pulsa Actualizar para revisar los datos pendientes.');
       }
       await LocalStore.saveCartForUser(idUsuario, carrito);
       await LocalStore.saveFavoritesForUser(idUsuario, favoritos);
@@ -1330,7 +1330,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   const Expanded(
                     child: Text(
                       'Aún no hay categorías para mostrar. '
-                      'Actualiza el catálogo o comprueba la conexión con PHP.',
+                      'Pulsa Actualizar para consultar nuevamente el catálogo.',
                       style: TextStyle(color: AppColors.muted, fontSize: 12),
                     ),
                   ),
@@ -1423,8 +1423,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       style: TextStyle(fontWeight: FontWeight.w900)),
                   const SizedBox(height: 6),
                   const Text(
-                    'Los productos que registre el administrador en PHP '
-                    'aparecerán aquí cuando MySQL esté conectado.',
+                    'Los productos registrados por la tienda '
+                    'aparecerán aquí cuando se actualice el catálogo.',
                     style: TextStyle(color: AppColors.muted, fontSize: 12),
                     textAlign: TextAlign.center,
                   ),
