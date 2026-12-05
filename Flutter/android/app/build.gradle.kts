@@ -107,5 +107,5 @@ val generateCompanyLauncherIcon by tasks.registering {
         )
     }
 }
-android.sourceSets.getByName("main").res.srcDir(companyIconResources)
+android.sourceSets.getByName("main").res.srcDir(companyIconResources.get().asFile)
 tasks.named("preBuild").configure { dependsOn(generateCompanyLauncherIcon) }
