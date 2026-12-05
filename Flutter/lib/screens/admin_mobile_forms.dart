@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// Formularios reutilizables del panel móvil. Cada botón de guardar entrega
 /// datos reales para la API; las reglas críticas se vuelven a validar en PHP.
 class AdminMobileField {
@@ -51,31 +53,35 @@ class _AdminMobileFormState extends State<AdminMobileForm> {
     super.initState();
     _values = Map<String, dynamic>.from(widget.initial);
     for (final field in widget.fields) {
-      if (field.choices != null && !_values.containsKey(field.keyName) &&
-          field.choices!.isNotEmpty) {
-        _values[field.keyName] = field.choices!.first.value;
+      final choices = field.choices;
+      if (choices != null && choices.isNotEmpty &&
+          !choices.any((choice) => choice.value == _values[field.keyName]?.toString())) {
+        _values[field.keyName] = _values.containsKey(field.keyName) ? null : choices.first.value;
       }
     }
   }
 
   @override
   Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520, maxHeight: 650),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Form(key: _form, child: Column(children: [
-          Row(children: [
-            Expanded(child: Text(widget.title,
-                style: const TextStyle(fontSize: 19,
-                    fontWeight: FontWeight.w800))),
-            IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: 'Cancelar',
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ]),
-          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(18)),
+            child: Row(children: [
+              const Icon(Icons.edit_note_rounded, color: AppColors.gold, size: 28),
+              const SizedBox(width: 10),
+              Expanded(child: Text(widget.title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900))),
+              IconButton(icon: const Icon(Icons.close, color: Colors.white), tooltip: 'Cancelar', onPressed: () => Navigator.of(context).pop()),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          const Align(alignment: Alignment.centerLeft, child: Text('Completa los campos para guardar el registro.', style: TextStyle(color: AppColors.muted, fontSize: 13))),
+          const SizedBox(height: 16),
           Expanded(child: SingleChildScrollView(
             child: Column(children: [
               for (final field in widget.fields) Padding(
@@ -89,18 +95,18 @@ class _AdminMobileFormState extends State<AdminMobileForm> {
                       ? const TextInputType.numberWithOptions(decimal: true)
                       : TextInputType.text,
                   decoration: InputDecoration(
-                      labelText: field.label,
-                      border: const OutlineInputBorder()),
+                      labelText: field.label + (field.requiredValue ? ' *' : '')),
                   onChanged: (value) => _values[field.keyName] = value,
                   validator: (value) {
                     final v = (value ?? '').trim();
                     if (field.requiredValue && v.isEmpty) {
                       return 'Campo obligatorio';
                     }
-                    if (field.numeric && v.isNotEmpty &&
-                        (double.tryParse(v) == null ||
-                         double.parse(v) < 0)) {
-                      return 'Escribe un número válido';
+                    if (field.numeric && v.isNotEmpty) {
+                      final numero = double.tryParse(v);
+                      if (numero == null || !numero.isFinite || numero < 0) {
+                        return 'Escribe un número válido';
+                      }
                     }
                     return null;
                   },
