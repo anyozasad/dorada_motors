@@ -4,7 +4,8 @@
     <application
         android:label="Dorada Motors Local"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_dorada_company"
+        android:roundIcon="@mipmap/ic_dorada_company"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
