@@ -413,17 +413,14 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     final destacados = productos.where((p) => stock(p) > 0 && (p['imagen_url']?.toString() ?? '').isNotEmpty).take(5).toList();
     final cantidad = destacados.isEmpty ? 1 : destacados.length;
     return Column(children: [
-      SizedBox(height: 224, child: PageView.builder(
+      SizedBox(height: MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 300 : 246, child: PageView.builder(
         itemCount: cantidad,
         onPageChanged: (i) => setState(() => portadaActual = i),
         itemBuilder: (context, i) {
           final producto = destacados.isEmpty ? null : destacados[i];
-          return Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [Color(0xFF101318), Color(0xFF35302A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-              borderRadius: BorderRadius.circular(26),
-            ),
+          return MetalSurface(
+            radius: 26,
+            padding: EdgeInsets.zero,
             child: Stack(children: [
               Positioned(right: -32, top: -30, child: Container(width: 194, height: 194,
                 decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.gold.withValues(alpha: .18), width: 22)))),
@@ -448,7 +445,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 ])),
                 const SizedBox(width: 10),
                 Expanded(flex: 4, child: producto == null ? const Icon(Icons.two_wheeler_rounded, color: AppColors.gold, size: 58)
-                  : foto(producto['imagen_url']?.toString() ?? '')),
+                  : RevealOnMount(key: ValueKey(producto['id_producto']), beginOffset: const Offset(.12, 0), child: foto(producto['imagen_url']?.toString() ?? ''))),
               ])),
             ]),
           );
@@ -473,16 +470,14 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     final marca = p['nombre_marca']?.toString() ?? '';
     final nombre = p['nombre_producto']?.toString() ?? '';
     return Card(
+      key: ValueKey('catalogo-$id'),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: Stack(fit: StackFit.expand, children: [
-            Container(padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFFF8F9FB), Color(0xFFECEFF3)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                borderRadius: BorderRadius.circular(16)),
+            MetalSurface(dark: false, radius: 16, padding: const EdgeInsets.all(12),
               child: foto(p['imagen_url']?.toString() ?? '')),
             Positioned(top: 7, left: 7, right: 7, child: Align(alignment: Alignment.centerLeft,
               child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -494,7 +489,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           const SizedBox(height: 5),
           Text(disponible > 0 ? '$disponible disponibles' : 'Agotado', style: TextStyle(fontSize: 11, color: disponible > 0 ? AppColors.success : AppColors.danger)),
           const SizedBox(height: 6),
-          Text('S/ '+precio(p).toStringAsFixed(2), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          Text('S/ '+precio(p).toStringAsFixed(2), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: -.6)),
           const SizedBox(height: 8),
           if (qty == 0)
             FilledButton.icon(onPressed: trabajando || disponible == 0 ? null : () => cambiar(p, 1),
@@ -504,7 +499,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
             Container(decoration: BoxDecoration(color: AppColors.goldSoft, borderRadius: BorderRadius.circular(14)),
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 IconButton(tooltip: 'Quitar', onPressed: trabajando ? null : () => cambiar(p, -1), icon: const Icon(Icons.remove_rounded)),
-                Text('$qty', style: const TextStyle(fontWeight: FontWeight.w900)),
+                AnimatedSwitcher(duration: Duration(milliseconds: MediaQuery.of(context).disableAnimations ? 0 : 180), child: Text('$qty', key: ValueKey(qty), style: const TextStyle(fontWeight: FontWeight.w900))),
                 IconButton(tooltip: 'Agregar', onPressed: trabajando || qty >= disponible ? null : () => cambiar(p, 1), icon: const Icon(Icons.add_rounded)),
               ])),
         ]),
@@ -779,7 +774,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               LayoutBuilder(builder: (context, constraints) => GridView.count(
                 shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
                 crossAxisCount: constraints.maxWidth >= 850 ? 4 : constraints.maxWidth >= 560 ? 3 : constraints.maxWidth >= 310 ? 2 : 1,
-                mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 310,
+                mainAxisSpacing: 14, crossAxisSpacing: 12, mainAxisExtent: MediaQuery.textScalerOf(context).scale(1) > 1.2 ? 380 : 330,
                 children: [for (final p in filtrados) tarjetaCatalogo(p)],
               )),
               if (filtrados.isEmpty) estadoVacio(Icons.search_off_rounded, 'Sin resultados', 'Prueba otro nombre o marca.'),
