@@ -262,6 +262,7 @@ class _AdminMobileDashboardScreenState
   String rol = '';
   String nombre = '';
   String vista = 'resumen';
+  String filtroRegistros = '';
   int? clienteDirecciones;
   Map<String, dynamic> datos = {};
   bool cargando = true;
@@ -349,7 +350,7 @@ class _AdminMobileDashboardScreenState
 
   void navegar(String destino) {
     if (guardando || destino == vista) return;
-    setState(() { vista = destino; datos = {}; error = null; });
+    setState(() { vista = destino; datos = {}; error = null; filtroRegistros = ''; });
     cargar();
   }
 
@@ -1310,7 +1311,15 @@ class _AdminMobileDashboardScreenState
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 36),
-                  children: contenido(),
+                  children: [
+                    if (datos['items'] is List && vista != 'resumen' && vista != 'mas')
+                      Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(
+                        initialValue: filtroRegistros,
+                        decoration: const InputDecoration(hintText: 'Buscar registros', prefixIcon: Icon(Icons.search_rounded)),
+                        onChanged: (v) => setState(() => filtroRegistros = v),
+                      )),
+                    ...contenido(),
+                  ],
                 )))),
       ]),
       floatingActionButton: vista == 'productos' &&
@@ -1339,7 +1348,9 @@ class _AdminMobileDashboardScreenState
 
   List<Map<String, dynamic>> get items =>
       ((datos['items'] as List?) ?? const []).whereType<Map>()
-          .map((x) => Map<String, dynamic>.from(x)).toList();
+          .map((x) => Map<String, dynamic>.from(x))
+          .where((x) => x.values.any((v) => v.toString().toLowerCase().contains(filtroRegistros.trim().toLowerCase())) || filtroRegistros.trim().isEmpty)
+          .toList();
 
   Widget encabezado(String heading, String detalle) => Padding(
     padding: const EdgeInsets.only(bottom: 13),
@@ -1400,22 +1411,24 @@ class _AdminMobileDashboardScreenState
 
   Widget registro(String heading, String detalle, IconData icon,
       {String? cifra, Widget? accion}) => Card(
-    child: Padding(padding: const EdgeInsets.all(12),
+    child: Padding(padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Icon(icon, color: AppColors.goldDark),
-          const SizedBox(width: 8),
-          Expanded(child: Text(heading,
-              style: const TextStyle(fontWeight: FontWeight.bold))),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(width: 44, height: 44,
+            decoration: BoxDecoration(color: AppColors.goldSoft, borderRadius: BorderRadius.circular(14)),
+            child: Icon(icon, color: AppColors.goldDark, size: 23)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(heading, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 5),
+            Text(detalle, style: const TextStyle(fontSize: 13, color: AppColors.muted, height: 1.45)),
+          ])),
         ]),
-        const SizedBox(height: 7),
-        Text(detalle, style: const TextStyle(fontSize: 12)),
-        if (cifra != null || accion != null)
-          Row(children: [
-            if (cifra != null) Expanded(child: Text(cifra,
-                style: const TextStyle(fontWeight: FontWeight.bold))),
-            if (accion != null) accion,
-          ]),
+        if (cifra != null || accion != null) ...[
+          const Divider(height: 22),
+          if (cifra != null) Text(cifra, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          if (accion != null) Align(alignment: Alignment.centerRight, child: accion),
+        ],
       ])));
 
   Widget metrica(String heading, Object? valor, IconData icon,
@@ -1437,7 +1450,6 @@ class _AdminMobileDashboardScreenState
           Container(width: 42, height: 42, decoration: BoxDecoration(color: destacado ? Colors.white12 : acento.withValues(alpha: .10), borderRadius: BorderRadius.circular(13)),
             child: Icon(icon, color: destacado ? AppColors.gold : acento, size: 22)),
           const Spacer(),
-          Icon(Icons.insights_rounded, size: 17, color: destacado ? Colors.white38 : AppColors.muted),
         ]),
         const SizedBox(height: 16),
         FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text((valor ?? '—').toString(),
@@ -1534,16 +1546,21 @@ class _AdminMobileDashboardScreenState
           final ancho = (constraints.maxWidth -
               espacio * (columnas - 1)) / columnas;
           return Wrap(spacing: espacio, runSpacing: espacio, children: [
+            metrica('Ventas S/', r['ventas'], Icons.trending_up, ancho),
+            metrica('Cobrado S/', r['cobrado'], Icons.payments_outlined, ancho),
             metrica('Productos', r['productos'], Icons.inventory_2_outlined, ancho),
             metrica('Clientes', r['clientes'], Icons.people_outline, ancho),
             metrica('Pedidos', r['pedidos'], Icons.receipt_long_outlined, ancho),
             metrica('Pendientes', r['pendientes'], Icons.pending_outlined, ancho),
             metrica('Stock bajo', r['stock_bajo'], Icons.warning_amber, ancho),
-            metrica('Ventas S/', r['ventas'], Icons.trending_up, ancho),
-            metrica('Cobrado S/', r['cobrado'], Icons.payments_outlined, ancho),
           ]);
         }),
-        const SizedBox(height: 19),
+        const SizedBox(height: 20),
+        encabezado('Accesos de trabajo', 'Gestiona las operaciones de la tienda.'),
+        if (permitido('clientes')) modulo('Clientes', 'Administrar cuentas y datos', Icons.people_outline, 'clientes'),
+        if (permitido('inventario')) modulo('Movimientos de stock', 'Consultar el kardex', Icons.warehouse_outlined, 'inventario'),
+        if (permitido('reportes')) modulo('Reportes de ventas', 'Consultar estadísticas reales', Icons.bar_chart_rounded, 'reportes'),
+        const SizedBox(height: 12),
         encabezado('Últimos pedidos',
           'Consulta los movimientos más recientes.'),
         for (final p in ultimos) registro('Pedido #' +
@@ -1560,7 +1577,7 @@ class _AdminMobileDashboardScreenState
       for (final p in items) Card(child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(children: [
-          SizedBox(width: 75, height: 75, child:
+          Container(width: 86, height: 96, padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(16)), child:
             widget.modoLocal && !kIsWeb &&
               (p['imagen_url']?.toString() ?? '').startsWith('/')
             ? Image.file(File(p['imagen_url'].toString()),
@@ -1577,8 +1594,8 @@ class _AdminMobileDashboardScreenState
               Text(p['nombre_marca'].toString() + ' · ' +
                   p['nombre_categoria'].toString(),
                   style: const TextStyle(fontSize: 12)),
-              Text('S/ ' + p['precio'].toString() +
-                  ' · Stock: ' + p['stock'].toString()),
+              Text('S/ ' + p['precio'].toString(), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+              Text('Stock: ' + p['stock'].toString(), style: TextStyle(color: (int.tryParse(p['stock'].toString()) ?? 0) > 0 ? AppColors.success : AppColors.danger, fontWeight: FontWeight.w700)),
               Align(alignment: Alignment.centerRight,
                 child: Wrap(spacing: 4, children: [
                   TextButton.icon(
