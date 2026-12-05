@@ -2169,7 +2169,7 @@ $stmt = $conexion->prepare("SELECT $agrupacion AS fecha, ROUND(SUM(total),2) AS 
 $stmt->bind_param("ss",$reporteDesde,$reporteHasta);
 $stmt->execute();
 $reporteSerie = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$reporteMax = max(1,...array_map(static fn($x)=>(float)$x['total'],$reporteSerie));
+$reporteMax = max([1,...array_map(static fn($x)=>(float)$x['total'],$reporteSerie)]);
 
 $productoEditar = null;
 if (isset($_GET["editar"])) {
@@ -2804,7 +2804,7 @@ select:focus-visible,textarea:focus-visible{
   <p class="chart-readout" aria-live="polite">Selecciona una barra para ver el importe exacto.</p>
   <div class="chart" id="chartVentas7">
    <?php foreach($ventas7 as $dato): $altura=($dato["total"]/$maxVenta)*100; ?>
-   <button type="button" class="chart-item chart-target" aria-label="<?= h($dato["fecha"]) ?>: S/ <?= number_format($dato["total"],2) ?>" data-chart-detail="<?= h($dato["fecha"]) ?> · S/ <?= number_format($dato["total"],2) ?>"><span class="bar-area"><span class="bar" style="height:<?= number_format($altura,1,'.','') ?>%"></span></span><span class="day"><?= h(date('d/m',strtotime($dato["fecha"]))) ?></span></button>
+   <button type="button" class="chart-item chart-target" aria-label="<?= h($dato["fecha"]) ?>: S/ <?= number_format($dato["total"],2) ?>" data-fecha="<?= h($dato["fecha"]) ?>" data-chart-detail="<?= h($dato["fecha"]) ?> · S/ <?= number_format($dato["total"],2) ?>"><span class="bar-area"><span class="bar" style="height:<?= number_format($altura,1,'.','') ?>%"></span></span><span class="day"><?= h(date('d/m',strtotime($dato["fecha"]))) ?></span></button>
    <?php endforeach; ?>
   </div>
  </article>
@@ -2813,7 +2813,7 @@ select:focus-visible,textarea:focus-visible{
   <p class="chart-readout" aria-live="polite">Selecciona una barra para ver la cantidad exacta.</p>
   <div class="chart line-bars" id="chartPedidos7">
    <?php foreach($pedidos7 as $dato): $altura=($dato["total"]/$maxPedidos)*100; ?>
-   <button type="button" class="chart-item chart-target" aria-label="<?= h($dato["fecha"]) ?>: <?= (int)$dato["total"] ?> pedidos" data-chart-detail="<?= h($dato["fecha"]) ?> · <?= (int)$dato["total"] ?> pedidos"><span class="bar-area"><span class="bar order-bar" style="height:<?= number_format($altura,1,'.','') ?>%"></span></span><span class="day"><?= h(date('d/m',strtotime($dato["fecha"]))) ?></span></button>
+   <button type="button" class="chart-item chart-target" aria-label="<?= h($dato["fecha"]) ?>: <?= (int)$dato["total"] ?> pedidos" data-fecha="<?= h($dato["fecha"]) ?>" data-chart-detail="<?= h($dato["fecha"]) ?> · <?= (int)$dato["total"] ?> pedidos"><span class="bar-area"><span class="bar order-bar" style="height:<?= number_format($altura,1,'.','') ?>%"></span></span><span class="day"><?= h(date('d/m',strtotime($dato["fecha"]))) ?></span></button>
    <?php endforeach; ?>
   </div>
  </article>
