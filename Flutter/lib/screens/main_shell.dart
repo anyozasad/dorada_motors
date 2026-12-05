@@ -391,8 +391,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               cartPendiente.isNotEmpty || favPendiente.isNotEmpty;
         });
       }
-      _message('Sin conexión: carrito y favoritos guardados en este teléfono. '
-          'Las compras se confirmarán al reconectar.');
+      _message('Carrito y favoritos guardados en este dispositivo. '
+          'Las operaciones pendientes se actualizarán al sincronizar.');
     }
   }
   Future<void> _loadCatalogoApi() async {
@@ -555,7 +555,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       if (!mounted) return;
       if (!confirmado) {
         setState(() => _pendientesDeSincronizar = true);
-        _message('Favorito guardado sin internet. Se sincronizará al reconectar.');
+        _message('Favorito guardado. Actualización pendiente.');
       }
       setState(() {
         if (agregar) {
@@ -645,7 +645,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         );
         if (!confirmado && mounted) {
           setState(() => _pendientesDeSincronizar = true);
-          _message('Cambio guardado sin internet. Se sincronizará al reconectar.');
+          _message('Carrito guardado. Actualización pendiente.');
         }
       }
       if (!mounted) return;
@@ -1290,31 +1290,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           RevealOnMount(child: _header()),
-          if (_catalogoLocal)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Material(
-                color: AppColors.goldSoft,
-                borderRadius: BorderRadius.circular(14),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(children: [
-                    const Icon(Icons.cloud_off_outlined, color: AppColors.goldDark, size: 20),
-                    const SizedBox(width: 9),
-                    const Expanded(child: Text(
-                      'Modo sin conexión · puedes ver productos, preparar el carrito y favoritos. '
-                      'Precios, existencias y pedidos se confirman al reconectar.',
-                      style: TextStyle(color: AppColors.ink, fontSize: 11, fontWeight: FontWeight.w600),
-                    )),
-                    IconButton(
-                      tooltip: 'Reintentar conexión',
-                      onPressed: _cargandoProductosApi ? null : _loadCatalogoApi,
-                      icon: const Icon(Icons.refresh_rounded, size: 19),
-                    ),
-                  ]),
-                ),
-              ),
-            ),
           const SizedBox(height: 20),
           RevealOnMount(
             delay: const Duration(milliseconds: 70),
@@ -1965,7 +1940,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Modo sin conexión: catálogo guardado. Stock y precios por verificar.',
+                      'Catálogo guardado. Actualiza para verificar stock y precios.',
                       style: const TextStyle(fontSize: 10, color: AppColors.muted),
                     ),
                   ),
@@ -1981,7 +1956,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   Icon(Icons.cloud_done_rounded, size: 16, color: AppColors.success),
                   SizedBox(width: 6),
                   Text(
-                    'Catálogo consultado desde PHP + MySQL',
+                    'Catálogo actualizado',
                     style: TextStyle(fontSize: 10, color: AppColors.muted, fontWeight: FontWeight.w700),
                   ),
                 ],
