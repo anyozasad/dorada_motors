@@ -11,6 +11,8 @@ import '../services/local_customer_sync.dart';
 import '../services/api_service.dart';
 import '../services/api_server_address.dart';
 import '../services/local_store.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui_motion.dart';
 
 /// Tienda y administrador usan exactamente el mismo catálogo SQLite.
 /// Esta pantalla no necesita red, Apache ni la base MySQL de una laptop.
@@ -391,33 +393,94 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   Widget repuesto(Map<String,dynamic> p) {
     final id = int.tryParse(p['id_producto'].toString()) ?? 0;
     final qty = carrito[id] ?? 0;
-    return Card(child: Padding(padding:const EdgeInsets.all(10),
-      child:Row(children:[
-        SizedBox(width:72,height:72,
-          child:foto(p['imagen_url']?.toString() ?? '')),
-        const SizedBox(width:8),
-        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,
-          children:[
-            Text(p['nombre_producto'].toString(),
-              style:const TextStyle(fontWeight:FontWeight.bold)),
-            Text(p['nombre_marca'].toString() + ' · ' +
-              p['nombre_categoria'].toString(),
-              style:const TextStyle(fontSize:12)),
-            Text('S/ ' + precio(p).toStringAsFixed(2) +
-              ' · Stock: ' + stock(p).toString()),
-            Row(children:[
-              IconButton(tooltip:'Quitar',onPressed:!trabajando && qty>0
-                ?()=>cambiar(p,-1):null,
-                icon:const Icon(Icons.remove_circle_outline)),
-              Text(qty.toString()),
-              IconButton(tooltip:'Agregar',onPressed:!trabajando && qty<stock(p)
-                ?()=>cambiar(p,1):null,
-                icon:const Icon(Icons.add_circle_outline)),
-            ]),
-          ])),
-      ]),
-    ));
+    final disponible = stock(p);
+    final reducirMovimiento = MediaQuery.of(context).disableAnimations;
+    return Card(
+      key: ValueKey('repuesto-$id'),
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Container(
+            width: 88, height: 94,
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: foto(p['imagen_url']?.toString() ?? ''),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(p['nombre_producto'].toString(),
+                style: const TextStyle(color: AppColors.ink,
+                    fontWeight: FontWeight.w900, fontSize: 15)),
+              const SizedBox(height: 4),
+              Text(p['nombre_marca'].toString() + ' · ' +
+                p['nombre_categoria'].toString(),
+                style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+              const SizedBox(height: 6),
+              Text('S/ ' + precio(p).toStringAsFixed(2),
+                style: const TextStyle(fontSize: 19, color: AppColors.navy,
+                    fontWeight: FontWeight.w900)),
+              Text('Stock: $disponible',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+                    color: disponible > 0 ? AppColors.success : AppColors.danger)),
+              Row(children: [
+                IconButton(tooltip: 'Quitar', onPressed: !trabajando && qty > 0
+                  ? () => cambiar(p, -1) : null,
+                  icon: const Icon(Icons.remove_circle_outline)),
+                AnimatedSwitcher(
+                  duration: Duration(milliseconds: reducirMovimiento ? 0 : 180),
+                  child: Text(qty.toString(), key: ValueKey(qty),
+                    style: const TextStyle(fontWeight: FontWeight.w900,
+                        color: AppColors.ink)),
+                ),
+                IconButton(tooltip: 'Agregar', onPressed: !trabajando && qty < disponible
+                  ? () => cambiar(p, 1) : null,
+                  color: AppColors.goldDark,
+                  icon: const Icon(Icons.add_circle_rounded)),
+              ]),
+            ])),
+        ]),
+      ),
+    );
   }
+
+  Widget _tituloSeccion(String titulo, String detalle, IconData icono) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [AppColors.navy, AppColors.navySoft],
+            begin: Alignment.topLeft, end: Alignment.bottomRight),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.gold.withValues(alpha: .15),
+              borderRadius: BorderRadius.circular(15)),
+            child: Icon(icono, color: AppColors.gold, size: 26)),
+          const SizedBox(width: 13),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(titulo, style: const TextStyle(color: Colors.white,
+                fontSize: 20, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 5),
+              Text(detalle, style: const TextStyle(color: Colors.white70,
+                fontSize: 12, height: 1.4)),
+            ])),
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -523,9 +586,17 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                   fontWeight:FontWeight.w700))),
             ]),
           ),
-        Expanded(child:ListView(padding:const EdgeInsets.all(12),
+        Expanded(child: AnimatedSwitcher(
+          duration: Duration(milliseconds: MediaQuery.of(context).disableAnimations ? 0 : 300),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(position: animation.drive(Tween(
+              begin: const Offset(0, .025), end: Offset.zero)), child: child)),
+          child: ListView(key: ValueKey(tab), padding: const EdgeInsets.all(14),
           children:switch(tab) {
             0 => [
+              RevealOnMount(child: _tituloSeccion('Encuentra tu repuesto',
+                'Productos y accesorios para moto y motokar.', Icons.two_wheeler_rounded)),
               TextField(controller:buscar,
                 decoration:const InputDecoration(
                   labelText:'Buscar repuesto',prefixIcon:Icon(Icons.search)),
@@ -538,8 +609,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               if (productos.isEmpty)const Text('No hay productos disponibles.'),
             ],
             1 => [
-              const Text('Carrito',style:TextStyle(
-                fontWeight:FontWeight.bold,fontSize:22)),
+              _tituloSeccion('Carrito', 'Revisa tus productos antes de realizar el pedido.',
+                Icons.shopping_cart_outlined),
               for (final p in productos.where((p)=>
                 carrito.containsKey(p['id_producto'])))
                 repuesto(p),
@@ -557,8 +628,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
 
             ],
             _ => [
-              const Text('Mis pedidos',style:TextStyle(
-                fontWeight:FontWeight.bold,fontSize:22)),
+              _tituloSeccion('Mis pedidos', 'Consulta tus compras y el estado de cada pedido.',
+                Icons.receipt_long_outlined),
               if (pendientesMysql > 0)
                 Text('Pedidos por enviar: $pendientesMysql',
                   style:const TextStyle(fontSize:13)),
@@ -576,18 +647,18 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 trailing:Text('S/ '+p['total'].toString()))),
               if (pedidos.isEmpty)const Text('Aún no hay pedidos.'),
             ],
-          })),
+          }))),
       ]),
       bottomNavigationBar:NavigationBar(
         selectedIndex:tab,
         onDestinationSelected:(v)=>setState(()=>tab=v),
         destinations:const [
           NavigationDestination(icon:Icon(Icons.storefront_outlined),
-            label:'Productos'),
+            selectedIcon:Icon(Icons.storefront), label:'Productos'),
           NavigationDestination(icon:Icon(Icons.shopping_cart_outlined),
-            label:'Carrito'),
+            selectedIcon:Icon(Icons.shopping_cart), label:'Carrito'),
           NavigationDestination(icon:Icon(Icons.receipt_long_outlined),
-            label:'Pedidos'),
+            selectedIcon:Icon(Icons.receipt_long), label:'Pedidos'),
         ]),
     );
   }
