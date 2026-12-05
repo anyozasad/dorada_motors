@@ -827,6 +827,23 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     }
   }
 
+  Future<void> cambiarMiClave() async {
+    final id = idCliente;
+    if (id == null || trabajando) return;
+    final cambio = await Navigator.push<List<String>>(context,
+      MaterialPageRoute(builder: (_) => const _CambiarClaveCliente()));
+    if (cambio == null || !mounted || idCliente != id) return;
+    setState(() => trabajando = true);
+    try {
+      await AdminOfflineRepository.cambiarClaveComprador(id, actual: cambio[0], nueva: cambio[1]);
+      aviso('Contraseña actualizada correctamente');
+    } catch (e) {
+      aviso(e.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => trabajando = false);
+    }
+  }
+
   Future<void> guardarPreferencia(bool valor) async {
     final id = idCliente;
     if (id == null || trabajando) return;
@@ -895,6 +912,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     const Text('Mi cuenta', style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
     const SizedBox(height: 10),
     opcionCuenta(Icons.person_outline, 'Mis datos', 'Edita tu nombre y teléfono', trabajando ? null : editarMiPerfil),
+    opcionCuenta(Icons.lock_outline_rounded, 'Cambiar contraseña', 'Protege el acceso a tu cuenta', trabajando ? null : cambiarMiClave),
     opcionCuenta(Icons.favorite_border_rounded, 'Mis favoritos', '${favoritos.length} repuestos guardados', () { limpiarFiltros(); setState(() { soloFavoritos = true; tab = 0; }); }),
     opcionCuenta(Icons.receipt_long_outlined, 'Mis pedidos', 'Consulta tus compras y estados', () => setState(() => tab = 2)),
     const SizedBox(height: 14),
@@ -1297,5 +1315,81 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
         ]),
       ),
     ),
+  );
+}
+
+
+class _CambiarClaveCliente extends StatefulWidget {
+  const _CambiarClaveCliente();
+  @override
+  State<_CambiarClaveCliente> createState() => _CambiarClaveClienteState();
+}
+
+class _CambiarClaveClienteState extends State<_CambiarClaveCliente> {
+  final form = GlobalKey<FormState>();
+  final actual = TextEditingController();
+  final nueva = TextEditingController();
+  final confirmar = TextEditingController();
+  final visibles = [false, false, false];
+
+  @override
+  void dispose() {
+    actual.dispose();
+    nueva.dispose();
+    confirmar.dispose();
+    super.dispose();
+  }
+
+  void guardar() {
+    if (form.currentState!.validate()) {
+      FocusScope.of(context).unfocus();
+      Navigator.pop(context, [actual.text, nueva.text]);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Cambiar contraseña')),
+    body: SafeArea(top: false, child: Form(key: form, child: ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        MetalSurface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.verified_user_outlined, color: AppColors.gold, size: 36),
+          const SizedBox(height: 12),
+          const Text('Seguridad de tu cuenta', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 23)),
+          const SizedBox(height: 8),
+          const Text('Usa una contraseña diferente de al menos 8 caracteres. Tus compras y datos se conservarán.', style: TextStyle(color: Colors.white70)),
+        ])),
+        const SizedBox(height: 22),
+        for (var i = 0; i < 3; i++) Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: TextFormField(
+            controller: [actual, nueva, confirmar][i],
+            obscureText: !visibles[i], maxLength: 128,
+            autocorrect: false, enableSuggestions: false,
+            textInputAction: i == 2 ? TextInputAction.done : TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: ['Contraseña actual', 'Nueva contraseña', 'Confirmar contraseña'][i],
+              counterText: '',
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(tooltip: visibles[i] ? 'Ocultar contraseña' : 'Mostrar contraseña',
+                onPressed: () => setState(() => visibles[i] = !visibles[i]),
+                icon: Icon(visibles[i] ? Icons.visibility_off_outlined : Icons.visibility_outlined)),
+            ),
+            validator: (v) {
+              if ((v ?? '').trim().isEmpty) return 'Completa este campo';
+              if (i == 1 && v!.length < 8) return 'Mínimo 8 caracteres';
+              if (i == 1 && v == actual.text) return 'Usa una contraseña diferente';
+              if (i == 2 && v != nueva.text) return 'Las contraseñas no coinciden';
+              return null;
+            },
+            onFieldSubmitted: i == 2 ? (_) => guardar() : null,
+          ),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(onPressed: guardar, icon: const Icon(Icons.check_circle_outline), label: const Text('Actualizar contraseña')),
+        const SizedBox(height: 12),
+      ],
+    ))),
   );
 }
