@@ -19,6 +19,7 @@ import '../services/local_store.dart';
 import '../services/product_image_url.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_motion.dart';
+import '../widgets/confirmar_cierre_sesion.dart';
 import '../widgets/product_image.dart';
 import 'admin_mobile_forms.dart';
 import 'admin_mobile_purchase_form.dart';
@@ -311,7 +312,7 @@ class _AdminMobileDashboardScreenState
 
   Future<void> iniciar() async {
     final s = widget.modoLocal ? <String, String>{
-      'rol': 'Administrador', 'nombre': 'Administrador local',
+      'rol': 'Administrador', 'nombre': 'Administrador',
     } : await AdminMobileApi.sesion();
     if (!mounted) return;
     setState(() {
@@ -358,6 +359,7 @@ class _AdminMobileDashboardScreenState
   }
 
   Future<void> salir() async {
+    if (!await confirmarCierreSesion(context) || !mounted) return;
     if (widget.modoLocal) {
       if (mounted) Navigator.of(context).pop();
       return;
@@ -1247,12 +1249,13 @@ class _AdminMobileDashboardScreenState
     final menu = secciones;
     final seleccion = menu.contains(vista) ? vista : 'mas';
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(titulo(vista)),
         actions: [
           if (widget.modoLocal)
             IconButton(
-              tooltip: 'Guardar copia de seguridad',
+              tooltip: respaldoEstado ?? 'Guardar copia de seguridad',
               onPressed: respaldando ? null : _respaldarEnMysql,
               icon: const Icon(Icons.cloud_upload_outlined)),
           IconButton(tooltip: 'Actualizar', onPressed: cargando ? null : cargar,
@@ -1261,60 +1264,6 @@ class _AdminMobileDashboardScreenState
               icon: const Icon(Icons.logout)),
         ]),
       body: Column(children: [
-        Semantics(
-          label: widget.modoLocal
-              ? 'Gestión de datos en este dispositivo'
-              : 'Gestión de datos en el servidor',
-          child: Container(
-            width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-            padding: const EdgeInsets.symmetric(
-                horizontal: 13, vertical: 11),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.navy, AppColors.navySoft],
-                begin: Alignment.topLeft, end: Alignment.bottomRight),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(color: AppColors.navy.withValues(alpha: .10),
-                  blurRadius: 16, offset: const Offset(0, 6)),
-              ],
-            ),
-            child: Row(children: [
-              Icon(
-                widget.modoLocal
-                    ? Icons.phone_android_rounded
-                    : Icons.cloud_done_outlined,
-                color: AppColors.gold,
-                size: 27,
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.modoLocal
-                        ? 'Panel de administración'
-                        : 'Panel de administración',
-                    style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w900,
-                        color: Colors.white),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    widget.modoLocal
-                        ? (respaldoEstado ??
-                            'Cambios guardados en este dispositivo')
-                        : 'Datos de la empresa',
-                    style: const TextStyle(
-                      fontSize: 12, color: Colors.white70,
-                    ),
-                  ),
-                ],
-              )),
-            ]),
-          ),
-        ),
         if (guardando) const LinearProgressIndicator(minHeight: 2),
         if (vista != 'resumen') Align(alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -1468,32 +1417,51 @@ class _AdminMobileDashboardScreenState
           ]),
       ])));
 
-  Widget metrica(String heading, Object? valor, IconData icon) => SizedBox(
-    width: 156, height: 126,
+  Widget metrica(String heading, Object? valor, IconData icon,
+      double ancho) => SizedBox(
+    width: ancho,
     child: Card(
-      elevation: 0,
+      color: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      margin: EdgeInsets.zero,
+      elevation: 1,
+      shadowColor: AppColors.ink.withValues(alpha: .08),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         side: const BorderSide(color: AppColors.border)),
-      child: Padding(padding: const EdgeInsets.all(11),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(color: AppColors.goldSoft,
-              borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, color: AppColors.goldDark, size: 19)),
-          const Spacer(),
-          AnimatedSwitcher(
-            duration: Duration(milliseconds:
-              MediaQuery.of(context).disableAnimations ? 0 : 220),
-            child: Text((valor ?? 0).toString(),
-              key: ValueKey(valor?.toString() ?? '0'),
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900,
-                color: AppColors.ink))),
-          Text(heading, maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-        ]))));
+      child: Padding(
+        padding: const EdgeInsets.all(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40, height: 40,
+              decoration: BoxDecoration(color: AppColors.goldSoft,
+                borderRadius: BorderRadius.circular(13)),
+              child: Icon(icon, color: AppColors.goldDark, size: 22)),
+            const SizedBox(height: 13),
+            AnimatedSwitcher(
+              duration: Duration(milliseconds:
+                MediaQuery.of(context).disableAnimations ? 0 : 220),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                key: ValueKey(valor?.toString() ?? '—'),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text((valor ?? '—').toString(),
+                    style: const TextStyle(fontSize: 25,
+                      fontWeight: FontWeight.w900, color: AppColors.ink))))),
+            const SizedBox(height: 4),
+            Text(heading,
+              style: const TextStyle(color: AppColors.muted,
+                fontSize: 13, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    ),
+  );
 
   Widget modulo(String nombre, String detalle, IconData icon,
       String destino) => Card(
@@ -1557,15 +1525,22 @@ class _AdminMobileDashboardScreenState
             widget.modoLocal
               ? 'Resumen de la actividad comercial.'
               : 'Resumen de la actividad comercial.'),
-        Wrap(spacing: 7, runSpacing: 7, children: [
-          metrica('Productos', r['productos'], Icons.inventory_2_outlined),
-          metrica('Clientes', r['clientes'], Icons.people_outline),
-          metrica('Pedidos', r['pedidos'], Icons.receipt_long_outlined),
-          metrica('Pendientes', r['pendientes'], Icons.pending_outlined),
-          metrica('Stock bajo', r['stock_bajo'], Icons.warning_amber),
-          metrica('Ventas S/', r['ventas'], Icons.trending_up),
-          metrica('Cobrado S/', r['cobrado'], Icons.payments_outlined),
-        ]),
+        LayoutBuilder(builder: (context, constraints) {
+          final columnas = constraints.maxWidth >= 720 ? 4
+              : constraints.maxWidth >= 480 ? 3 : 2;
+          const espacio = 10.0;
+          final ancho = (constraints.maxWidth -
+              espacio * (columnas - 1)) / columnas;
+          return Wrap(spacing: espacio, runSpacing: espacio, children: [
+            metrica('Productos', r['productos'], Icons.inventory_2_outlined, ancho),
+            metrica('Clientes', r['clientes'], Icons.people_outline, ancho),
+            metrica('Pedidos', r['pedidos'], Icons.receipt_long_outlined, ancho),
+            metrica('Pendientes', r['pendientes'], Icons.pending_outlined, ancho),
+            metrica('Stock bajo', r['stock_bajo'], Icons.warning_amber, ancho),
+            metrica('Ventas S/', r['ventas'], Icons.trending_up, ancho),
+            metrica('Cobrado S/', r['cobrado'], Icons.payments_outlined, ancho),
+          ]);
+        }),
         const SizedBox(height: 19),
         encabezado('Últimos pedidos',
           'Consulta los movimientos más recientes.'),

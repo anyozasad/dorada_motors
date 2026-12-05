@@ -8,6 +8,7 @@ import 'services/offline_store.dart';
 import 'services/offline_actions.dart';
 import 'services/api_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/confirmar_cierre_sesion.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -98,6 +99,7 @@ class _AppRootState extends State<AppRoot> {
   }
 
   Future<void> _logout() async {
+    if (!await confirmarCierreSesion(context) || !mounted) return;
     final session = await LocalStore.getSession();
     final userId = int.tryParse(session?['id'] ?? '') ?? 0;
 

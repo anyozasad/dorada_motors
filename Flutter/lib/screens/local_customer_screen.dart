@@ -13,6 +13,7 @@ import '../services/api_server_address.dart';
 import '../services/local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_motion.dart';
+import '../widgets/confirmar_cierre_sesion.dart';
 
 /// Tienda y administrador usan exactamente el mismo catálogo SQLite.
 /// Esta pantalla no necesita red, Apache ni la base MySQL de una laptop.
@@ -369,7 +370,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     }
   }
 
-  void salir() {
+  Future<void> salir() async {
+    if (!await confirmarCierreSesion(context) || !mounted) return;
     setState(() {
       idCliente=null;tab=0;carrito={};productos=[];pedidos=[];
       correo.clear();clave.clear();nombre.clear();apellido.clear();
@@ -562,7 +564,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 : Icons.cloud_upload_outlined)),
           IconButton(tooltip:'Actualizar',onPressed:cargar,
             icon:const Icon(Icons.refresh)),
-          IconButton(tooltip:'Cerrar sesión local',onPressed:salir,
+          IconButton(tooltip:'Cerrar sesión',onPressed:salir,
             icon:const Icon(Icons.logout)),
         ]),
       body:Column(children:[
