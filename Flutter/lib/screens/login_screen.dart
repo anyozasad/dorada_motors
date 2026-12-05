@@ -81,21 +81,20 @@ class _LoginScreenState extends State<LoginScreen> {
         final opcion = await showDialog<String>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Primer ingreso como administrador'),
-            content: const Text('Para abrir el mismo dashboard PHP/MySQL '
-                'necesitas conectar su servidor. También puedes crear un '
-                'acceso local en este teléfono, que guarda los datos '
-                'exclusivamente en SQLite. Son bases independientes.'),
+            title: const Text('Configurar acceso de administrador'),
+            content: const Text('Es tu primer ingreso desde este dispositivo. '
+                'Puedes crear una cuenta administrativa aquí o '
+                'vincular la cuenta de tu empresa.'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Cancelar')),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, 'php'),
-                child: const Text('Conectar PHP')),
+                child: const Text('Vincular cuenta')),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx, 'local'),
-                child: const Text('Crear acceso local')),
+                child: const Text('Crear acceso')),
             ],
           ),
         );
@@ -113,8 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _loading = true);
         await AdminOfflineRepository.crearAcceso(clave);
       } else if (!await AdminOfflineRepository.comprobarAcceso(clave)) {
-        throw StateError('Contraseña del administrador local incorrecta. '
-            'La cuenta PHP usa una base de datos diferente.');
+        throw StateError('Contraseña incorrecta. Comprueba los datos de tu cuenta.');
       }
       if (!mounted) return;
       // Al cerrar el dashboard no dejar la contraseña lista para reingresar.
@@ -216,8 +214,8 @@ class _LoginScreenState extends State<LoginScreen> {
           _emailController.text.trim().toLowerCase() == 'admin@gmail.com' &&
           ApiService.esErrorConexion(e)) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('No hay conexión con PHP/MySQL. '
-              'Puedes usar el administrador local SQLite.'),
+          content: Text('No se pudo contactar con el servicio. '
+              'Revisando el acceso de este dispositivo.'),
         ));
         await _loginAdministradorLocal(_passwordController.text);
         return;
@@ -283,7 +281,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final nueva = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Conectar con Dorada Motors'),
+        title: const Text('Vincular cuenta de la empresa'),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
@@ -291,11 +289,8 @@ class _LoginScreenState extends State<LoginScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
               const Text(
-                'Para XAMPP: conecta tu Samsung al mismo Wi-Fi que la PC '
-                'y escribe su IP (ej. 192.168.1.10). '
-                'Para un servidor público, escribe su URL HTTPS, por ejemplo '
-                'https://tu-dominio.com/tec/dorada_api. '
-                'Los datos se guardarán en MySQL del servidor elegido.',
+                'Ingresa la dirección de servicio proporcionada '
+                'por la empresa para utilizar tu cuenta.',
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -303,8 +298,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 onChanged: (valor) => direccionIngresada = valor,
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
-                  labelText: 'Dirección de la API PHP',
-                  hintText: 'http://192.168.1.10/dorada_api',
+                  labelText: 'Dirección del servicio',
+                  hintText: 'https://empresa.com/dorada_api',
                   prefixIcon: Icon(Icons.dns_outlined),
                 ),
               ),
@@ -330,7 +325,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       normalizada = ApiServerAddress.normalizar(nueva);
       if (normalizada.isEmpty) {
-        throw const FormatException('Escribe la IP Wi-Fi de tu computadora.');
+        throw const FormatException('Ingresa una dirección válida del servicio.');
       }
     } on FormatException catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -349,7 +344,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text(
-          'Servidor conectado. Ahora las cuentas se registran en MySQL.',
+          'Cuenta vinculada correctamente.',
         )),
       );
     } catch (e) {
