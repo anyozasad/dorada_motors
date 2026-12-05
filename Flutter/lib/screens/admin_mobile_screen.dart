@@ -53,7 +53,7 @@ class AdminMobileApi {
       return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
     } catch (_) {
       throw StateError('La venta pendiente está dañada. No la repitas '
-          'sin revisar primero los pedidos en MySQL.');
+          'sin revisar primero el historial de pedidos.');
     }
   }
 
@@ -243,133 +243,6 @@ class AdminMobileUnauthorized implements Exception {
   const AdminMobileUnauthorized(this.mensaje);
   @override
   String toString() => mensaje;
-}
-
-class AdminMobileLoginScreen extends StatefulWidget {
-  final VoidCallback onAuthenticated;
-  const AdminMobileLoginScreen({super.key, required this.onAuthenticated});
-  @override
-  State<AdminMobileLoginScreen> createState() => _AdminMobileLoginScreenState();
-}
-
-class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
-  final correo = TextEditingController(text: 'admin@gmail.com');
-  final clave = TextEditingController();
-  final direccionServidor = TextEditingController();
-  bool procesando = false;
-  bool ocultar = true;
-
-  @override
-  void dispose() {
-    correo.dispose();
-    clave.dispose();
-    direccionServidor.dispose();
-    super.dispose();
-  }
-
-  Future<void> entrar() async {
-    if (procesando) return;
-    if (correo.text.trim().isEmpty || clave.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Completa correo y contraseña')));
-      return;
-    }
-    setState(() => procesando = true);
-    final anterior = ApiService.baseUrl;
-    var cambiado = false;
-    try {
-      if (ApiService.requiereConfigurarServidorEnAndroid) {
-        final normalizada = ApiServerAddress.normalizar(direccionServidor.text);
-        if (normalizada.isEmpty) {
-          throw StateError('Para entrar al dashboard PHP/MySQL se necesita '
-              'la dirección HTTPS del servidor. No sirve localhost.');
-        }
-        final uri = Uri.parse(normalizada);
-        final host = uri.host.toLowerCase();
-        final privada = host.startsWith('192.168.') || host.startsWith('10.') ||
-            RegExp(r'^172\.(1[6-9]|2[0-9]|3[01])\.').hasMatch(host);
-        if (uri.scheme != 'https' && !privada) {
-          throw StateError('Fuera de una red privada, el servidor debe usar HTTPS.');
-        }
-        ApiService.configurarServidor(normalizada);
-        cambiado = true;
-        await ApiService.comprobarConexionBackend();
-      }
-      await AdminMobileApi.ingresar(correo.text, clave.text);
-      if (cambiado) {
-        await LocalStore.saveApiBaseUrl(ApiService.baseUrl);
-      }
-      if (mounted) widget.onAuthenticated();
-    } catch (e) {
-      if (cambiado) {
-        await AdminMobileApi.limpiar();
-        ApiService.configurarServidor(anterior);
-      }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))));
-    } finally {
-      if (mounted) setState(() => procesando = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Acceso administrador')),
-    body: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Icon(Icons.admin_panel_settings_rounded,
-              size: 70, color: AppColors.goldDark),
-          const SizedBox(height: 12),
-          const Text('Dashboard Dorada Motors',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 12),
-          Text(ApiService.requiereConfigurarServidorEnAndroid
-              ? 'Ingresa con la cuenta proporcionada por tu empresa.'
-              : 'Ingresa con tu cuenta administrativa',
-              textAlign: TextAlign.center),
-          if (ApiService.requiereConfigurarServidorEnAndroid) ...[
-            const SizedBox(height: 18),
-            TextField(
-              controller: direccionServidor,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Dirección del servicio de la empresa',
-                hintText: 'https://tu-dominio.com/dorada_api',
-                prefixIcon: Icon(Icons.language_outlined),
-              ),
-            ),
-          ],
-          const SizedBox(height: 24),
-          TextField(controller: correo,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'Correo',
-                  prefixIcon: Icon(Icons.mail_outline))),
-          const SizedBox(height: 12),
-          TextField(controller: clave, obscureText: ocultar,
-              onSubmitted: (_) => entrar(),
-              decoration: InputDecoration(labelText: 'Contraseña',
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  suffixIcon: IconButton(
-                      icon: Icon(ocultar ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined),
-                      onPressed: () => setState(() => ocultar = !ocultar)))),
-          const SizedBox(height: 22),
-          FilledButton.icon(
-              onPressed: procesando ? null : entrar,
-              icon: const Icon(Icons.login),
-              label: Text(procesando ? 'Verificando...' :
-                  'ENTRAR AL DASHBOARD')),
-          const SizedBox(height: 12),
-          const Text('Acceso exclusivo para el personal autorizado.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted, fontSize: 12)),
-        ]),
-      ),
-    )),
-  );
 }
 
 class AdminMobileDashboardScreen extends StatefulWidget {
@@ -750,7 +623,7 @@ class _AdminMobileDashboardScreenState
       }
     } else if (accion == 'descartar' && mounted) {
       if (await confirmar('Antes de descartar comprueba que no exista esta '
-          'venta en MySQL. Descartar NO anula un pedido ya confirmado. '
+          'venta confirmada. Descartar NO anula un pedido ya registrado. '
           '¿Seguro que deseas liberar el formulario?')) {
         await AdminMobileApi.limpiarVentaPendiente();
       }
