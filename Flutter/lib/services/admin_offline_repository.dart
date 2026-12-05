@@ -223,6 +223,29 @@ class AdminOfflineRepository {
     return diferencia == 0 ? id : null;
   }
 
+  static Future<Map<String, dynamic>> perfilComprador(int id) async {
+    final base = await estado();
+    final usuarios = _filas(base, 'clientes');
+    final usuario = usuarios.firstWhere(
+      (p) => _entero(p['id_usuario']) == id && p['estado'] == 'Activo',
+      orElse: () => throw StateError('Cuenta no disponible'),
+    );
+    return {for (final k in ['nombres', 'apellidos', 'correo', 'telefono']) k: usuario[k]};
+  }
+
+  static Future<void> actualizarPerfilComprador(int id, {
+    required String nombres, required String apellidos, required String telefono,
+  }) => _mutar((base) async {
+    final usuarios = _filas(base, 'clientes');
+    final i = usuarios.indexWhere((p) => _entero(p['id_usuario']) == id && p['estado'] == 'Activo');
+    if (i < 0) throw StateError('Cuenta no disponible');
+    if (nombres.trim().isEmpty || nombres.length > 100 || apellidos.length > 100 || telefono.length > 30) {
+      throw StateError('Revisa los datos del perfil');
+    }
+    usuarios[i] = {...usuarios[i], 'nombres': nombres.trim(), 'apellidos': apellidos.trim(), 'telefono': telefono.trim()};
+    base['clientes'] = usuarios;
+  });
+
   static Future<Map<String, dynamic>> estado() async {
     _soloDispositivo();
     final contenido = await OfflineDatabase.leer(scope, _estadoNombre);
