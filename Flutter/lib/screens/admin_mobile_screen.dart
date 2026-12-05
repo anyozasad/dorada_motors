@@ -1477,15 +1477,10 @@ class _AdminMobileDashboardScreenState
     final destacado = heading == 'Ventas S/' || heading == 'Cobrado S/';
     final alerta = heading == 'Stock bajo' || heading == 'Pendientes';
     final acento = alerta ? AppColors.danger : AppColors.goldDark;
-    return SizedBox(width: ancho, child: Container(
+    return SizedBox(width: ancho, child: MetalSurface(
+      dark: destacado,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: destacado ? const LinearGradient(colors: [AppColors.navy, AppColors.navySoft], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
-        color: destacado ? null : Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: destacado ? AppColors.navy : AppColors.border),
-        boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: .06), blurRadius: 18, offset: const Offset(0, 7))],
-      ),
+      radius: 22,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Container(width: 42, height: 42, decoration: BoxDecoration(color: destacado ? Colors.white12 : acento.withValues(alpha: .10), borderRadius: BorderRadius.circular(13)),
@@ -1493,8 +1488,8 @@ class _AdminMobileDashboardScreenState
           const Spacer(),
         ]),
         const SizedBox(height: 16),
-        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text((valor ?? '—').toString(),
-          style: TextStyle(fontSize: 29, fontWeight: FontWeight.w900, color: destacado ? Colors.white : AppColors.ink))),
+        AnimatedSwitcher(duration: Duration(milliseconds: MediaQuery.of(context).disableAnimations ? 0 : 260), child: Align(key: ValueKey(valor?.toString()), alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text((valor ?? '—').toString(),
+          style: TextStyle(fontSize: 29, letterSpacing: -.8, fontWeight: FontWeight.w900, color: destacado ? Colors.white : AppColors.ink))))),
         const SizedBox(height: 5),
         Text(heading, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: destacado ? Colors.white70 : AppColors.muted)),
       ]),
@@ -1559,13 +1554,10 @@ class _AdminMobileDashboardScreenState
       final ultimos = ((datos['ultimos_pedidos'] as List?) ?? const [])
           .whereType<Map>();
       return [
-        Container(
+        MetalSurface(
           margin: const EdgeInsets.only(bottom: 20),
           padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFF101318), Color(0xFF35302A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-            borderRadius: BorderRadius.circular(26),
-          ),
+          radius: 26,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('DORADA MOTORS  /  GESTIÓN', style: TextStyle(color: AppColors.gold, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w900)),
             const SizedBox(height: 14),
@@ -1574,8 +1566,8 @@ class _AdminMobileDashboardScreenState
             const Text('Control de operaciones comerciales', style: TextStyle(color: Colors.white70)),
             const SizedBox(height: 18),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              if (permitido('productos')) FilledButton.icon(onPressed: () => navegar('productos'), icon: const Icon(Icons.inventory_2_outlined), label: const Text('Inventario')),
-              if (permitido('pedidos')) FilledButton.icon(onPressed: () => navegar('pedidos'), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Pedidos')),
+              if (permitido('productos')) FilledButton.icon(onPressed: () => navegar('productos'), style: FilledButton.styleFrom(backgroundColor: AppColors.gold, foregroundColor: AppColors.navy), icon: const Icon(Icons.inventory_2_outlined), label: const Text('Inventario')),
+              if (permitido('pedidos')) FilledButton.icon(onPressed: () => navegar('pedidos'), style: FilledButton.styleFrom(backgroundColor: const Color(0xFF414650), foregroundColor: Colors.white), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Pedidos')),
             ]),
           ]),
         ),
