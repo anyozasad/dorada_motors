@@ -609,7 +609,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       }
       if (mounted) {
         _message(_pendientesDeSincronizar
-            ? '${product.nombre} guardado en este celular. Pendiente de sincronizar.'
+            ? '${product.nombre} guardado. Actualización pendiente.'
             : '${product.nombre} agregado al carrito.');
       }
       return true;
@@ -1914,7 +1914,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     size: 17, color: AppColors.goldDark),
                 const SizedBox(width: 8),
                 const Expanded(child: Text(
-                  'Hay cambios offline pendientes de sincronización con MySQL.',
+                  'Hay cambios pendientes de actualizar.',
                   style: TextStyle(fontSize: 11, color: AppColors.ink),
                 )),
                 TextButton(
@@ -1967,7 +1967,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               Text('${products.length} producto${products.length == 1 ? '' : 's'}', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
               const Spacer(),
               IconButton(
-                tooltip: 'Actualizar productos desde MySQL',
+                tooltip: 'Actualizar catálogo',
                 onPressed: _cargandoProductosApi ? null : _loadCatalogoApi,
                 icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.muted),
               ),
