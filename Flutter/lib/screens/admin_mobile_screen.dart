@@ -14,6 +14,7 @@ import 'package:crypto/crypto.dart';
 import '../services/api_service.dart';
 import '../services/admin_offline_repository.dart';
 import '../services/admin_local_backup.dart';
+import '../services/archivos_comerciales.dart';
 import '../services/api_server_address.dart';
 import '../services/local_store.dart';
 import '../services/product_image_url.dart';
@@ -274,6 +275,7 @@ class _AdminMobileDashboardScreenState
   String? error;
   int _versionCarga = 0;
   String periodoGraficas = 'semana';
+  String filtroStock = 'todos';
 
   Future<Map<String, dynamic>> consultar(String vista,
       {Map<String, String> parametros = const {}}) async {
@@ -286,7 +288,7 @@ class _AdminMobileDashboardScreenState
   }
 
   Future<Map<String, dynamic>> operar(Map<String, dynamic> args) async {
-    if (widget.modoLocal) return AdminOfflineRepository.operar(args);
+    if (widget.modoLocal) return AdminOfflineRepository.operar(args,actor:'Administrador');
     return AdminMobileApi.operar(args);
   }
 
@@ -1264,6 +1266,7 @@ class _AdminMobileDashboardScreenState
     'compras' => 'Compras', 'comprobantes' => 'Comprobantes',
     'soporte' => 'Soporte', 'configuracion' => 'Configuración',
     'personal' => 'Personal', 'direcciones' => 'Direcciones',
+    'auditoria' => 'Auditoría',
     _ => 'Más módulos',
   };
 
@@ -1427,6 +1430,93 @@ class _AdminMobileDashboardScreenState
     ])));
   }
 
+  int nivelStock(Map<String,dynamic> p) {
+    final stock = int.tryParse(p['stock'].toString()) ?? 0;
+    final minimo = int.tryParse(p['stock_minimo'].toString()) ?? 0;
+    return stock <= 0 ? 0 : stock <= minimo ? 1 : 2;
+  }
+  List<Map<String,dynamic>> get productosFiltrados => items.where((p)=>
+      filtroStock=='todos' || (filtroStock=='agotado' ? nivelStock(p)==0 : nivelStock(p)<=1)).toList();
+
+  void mensajeArchivo(String mensaje) {
+    if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(mensaje)));
+  }
+
+  Future<List<String>?> pedirClaves(String titulo,List<String> etiquetas) async {
+    final valores=List<String>.filled(etiquetas.length,'');
+    final form=GlobalKey<FormState>();
+    return showDialog<List<String>>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(titulo),
+      content:Form(key:form,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        for(var i=0;i<etiquetas.length;i++) Padding(padding:const EdgeInsets.only(bottom:12),
+          child:TextFormField(obscureText:true,autocorrect:false,enableSuggestions:false,
+            decoration:InputDecoration(labelText:etiquetas[i]),
+            onChanged:(v)=>valores[i]=v,
+            validator:(v)=>(v??'').isEmpty?'Ingresa la contraseña':null)),
+      ]))),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+        FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,valores);},child:const Text('Continuar')),
+      ],
+    ));
+  }
+
+  Future<void> cambiarClaveAdmin() async {
+    final claves=await pedirClaves('Cambiar contraseña',['Contraseña actual','Nueva contraseña (12 caracteres)','Repetir nueva contraseña']);
+    if(!mounted || claves==null || guardando) return;
+    if(claves[1]!=claves[2]) {mensajeArchivo('Las contraseñas no coinciden');return;}
+    setState(()=>guardando=true);
+    try {
+      await AdminOfflineRepository.cambiarClaveAdministrador(claves[0],claves[1]);
+      mensajeArchivo('Contraseña actualizada correctamente');
+    } catch(e) {mensajeArchivo(e.toString().replaceFirst('Bad state: ',''));}
+    finally {if(mounted)setState(()=>guardando=false);}
+  }
+
+  Future<void> gestionarCopia(bool restaurar) async {
+    if (!ArchivosComerciales.disponible) {mensajeArchivo('Esta función está disponible en Android.');return;}
+    if (restaurar && (!await confirmar('La recuperación solo funciona en una instalación nueva. No se sobrescribirá una tienda con datos existentes.') || !mounted)) return;
+    final claves=await pedirClaves(restaurar?'Recuperar copia':'Proteger copia de seguridad',
+      ['Contraseña administrativa','Contraseña de la copia (mínimo 12 caracteres)',if(!restaurar)'Repetir contraseña de la copia']);
+    if(!mounted || claves==null || guardando) return;
+    if(claves[1].length<12 || claves[1].length>128 || (!restaurar && claves[1]!=claves[2])){
+      mensajeArchivo('Comprueba la contraseña de la copia (12 a 128 caracteres).');return;
+    }
+    setState(()=>guardando=true);
+    try {
+      if(restaurar){
+        if(!await AdminOfflineRepository.comprobarAcceso(claves[0]))throw StateError('Contraseña administrativa incorrecta');
+        final texto=await ArchivosComerciales.abrirCopia(claves[1]);
+        if(texto==null)return;
+        await AdminOfflineRepository.restaurarCopia(texto,claves[0]);
+        mensajeArchivo('Copia recuperada correctamente');
+        await cargar();
+      }else{
+        final texto=await AdminOfflineRepository.prepararCopia(claves[0]);
+        final ok=await ArchivosComerciales.guardarCopia(texto,claves[1]);
+        if(ok)mensajeArchivo('Copia cifrada guardada. Conserva el archivo y su contraseña fuera del celular.');
+      }
+    }catch(e){mensajeArchivo(e.toString().replaceFirst('Bad state: ',''));}
+    finally{if(mounted)setState(()=>guardando=false);}
+  }
+
+  Future<void> exportarCsv(String tipo) async {
+    if(guardando)return;
+    setState(()=>guardando=true);
+    try {
+      final filas = tipo=='auditoria' ? items : ((datos[tipo=='ventas'?'diario':'top'] as List?)??const []).whereType<Map>().toList();
+      final columnas = switch(tipo){
+        'ventas'=>['fecha','ventas','cobros','pedidos'],
+        'productos'=>['nombre_producto','cantidad','importe'],
+        _=>['fecha','actor','accion','referencias'],
+      };
+      final csv=ArchivosComerciales.csv(columnas,filas);
+      final ok=await ArchivosComerciales.guardarCsv('dorada_${tipo}_${DateTime.now().toIso8601String().substring(0,10)}.csv',csv);
+      if(ok)mensajeArchivo('Reporte CSV guardado correctamente');
+    }catch(e){mensajeArchivo(e.toString().replaceFirst('Bad state: ',''));}
+    finally{if(mounted)setState(()=>guardando=false);}
+  }
+
   Widget analisis(Map<String,dynamic> datosReporte, {bool error = false}) {
     return DashboardGraficas(
       datos: datosReporte,
@@ -1530,6 +1620,15 @@ class _AdminMobileDashboardScreenState
         encabezado('Administración', 'Datos y ajustes de la empresa.'),
         if (!widget.modoLocal) modulo('Personal', 'Administrar cuentas, roles y permisos', Icons.manage_accounts_outlined, 'personal'),
         modulo('Configuración', 'Datos de empresa y delivery', Icons.settings_outlined, 'configuracion'),
+        modulo('Auditoría', 'Historial de acciones administrativas', Icons.history_rounded, 'auditoria'),
+        if(widget.modoLocal) ...[
+          Card(child:ListTile(leading:const Icon(Icons.lock_outline),title:const Text('Cambiar contraseña administrativa'),
+            subtitle:const Text('Protege el acceso del propietario'),onTap:guardando?null:cambiarClaveAdmin)),
+          Card(child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Guardar copia cifrada'),
+            subtitle:const Text('Exporta tus datos a un archivo protegido'),onTap:guardando?null:()=>gestionarCopia(false))),
+          Card(child:ListTile(leading:const Icon(Icons.restore_rounded),title:const Text('Recuperar copia de seguridad'),
+            subtitle:const Text('Solo para una instalación nueva'),onTap:guardando?null:()=>gestionarCopia(true))),
+        ],
       ],
     ];
     if (vista == 'resumen') {
@@ -1599,7 +1698,12 @@ class _AdminMobileDashboardScreenState
     if (vista == 'productos') return [
       encabezado('Catálogo de productos',
           'Agrega artículos o edita precios, fotos y stock.'),
-      for (final p in items) Card(child: Padding(
+      Wrap(spacing:8,runSpacing:4,children:[
+        for(final op in const {'todos':'Todos','bajo':'Stock bajo','agotado':'Agotados'}.entries)
+          ChoiceChip(label:Text(op.value),selected:filtroStock==op.key,
+            onSelected:(_)=>setState(()=>filtroStock=op.key)),
+      ]),
+      for (final p in productosFiltrados) Card(child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(children: [
           Container(width: 86, height: 96, padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(16)), child:
@@ -1620,7 +1724,8 @@ class _AdminMobileDashboardScreenState
                   p['nombre_categoria'].toString(),
                   style: const TextStyle(fontSize: 12)),
               Text('S/ ' + p['precio'].toString(), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
-              Text('Stock: ' + p['stock'].toString(), style: TextStyle(color: (int.tryParse(p['stock'].toString()) ?? 0) > 0 ? AppColors.success : AppColors.danger, fontWeight: FontWeight.w700)),
+              Text('Stock: ' + p['stock'].toString() + (nivelStock(p)==0?' · Agotado':nivelStock(p)==1?' · Bajo':' · Disponible'),
+                style: TextStyle(color: nivelStock(p)==2 ? AppColors.success : nivelStock(p)==0 ? AppColors.danger : AppColors.goldDark, fontWeight: FontWeight.w700)),
               Align(alignment: Alignment.centerRight,
                 child: Wrap(spacing: 4, children: [
                   TextButton.icon(
@@ -1641,7 +1746,7 @@ class _AdminMobileDashboardScreenState
             ])),
         ]),
       )),
-      if (items.isEmpty) const Text('No hay productos.'),
+      if (productosFiltrados.isEmpty) const Text('No hay productos con este filtro.'),
     ];
     if (vista == 'pedidos') return [
       encabezado('Pedidos', 'Registra ventas, revisa detalles y estados.'),
@@ -1890,9 +1995,20 @@ class _AdminMobileDashboardScreenState
           label: const Text('Editar datos de la empresa')),
       ];
     }
+    if (vista == 'auditoria') return [
+      encabezado('Auditoría','Últimas acciones registradas. No incluye contraseñas ni tokens.'),
+      if(ArchivosComerciales.disponible) OutlinedButton.icon(onPressed:guardando?null:()=>exportarCsv('auditoria'),icon:const Icon(Icons.download_outlined),label:const Text('Exportar historial CSV')),
+      for(final p in items) registro((p['accion']??'Acción').toString().replaceAll('_',' '),
+        '${p['fecha']} · ${p['actor'] ?? p['usuario'] ?? 'Personal'}\n${p['referencias'] ?? p['detalle'] ?? ''}',Icons.history_rounded),
+      if(items.isEmpty) const Text('Todavía no hay acciones registradas.'),
+    ];
     if (vista == 'reportes') {
       return [
         encabezado('Reportes y análisis', 'Consulta ventas, cobros y productos del periodo seleccionado.'),
+        if(ArchivosComerciales.disponible) Wrap(spacing:8,runSpacing:4,children:[
+          OutlinedButton.icon(onPressed:guardando?null:()=>exportarCsv('ventas'),icon:const Icon(Icons.download_outlined),label:const Text('Ventas CSV')),
+          OutlinedButton.icon(onPressed:guardando?null:()=>exportarCsv('productos'),icon:const Icon(Icons.download_outlined),label:const Text('Productos CSV')),
+        ]),
         analisis(datos),
       ];
     }

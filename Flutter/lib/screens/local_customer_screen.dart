@@ -366,6 +366,9 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   double get total => productos.fold<double>(0,(s,p) =>
       s + precio(p)*(carrito[int.tryParse(p['id_producto'].toString()) ?? 0] ?? 0));
 
+  Future<Map<String,dynamic>> operarCliente(Map<String,dynamic> datos) =>
+      AdminOfflineRepository.operar(datos,actor:'Cliente #${idCliente ?? 0}');
+
   Future<void> confirmarCompra() async {
     if (idCliente == null || trabajando || carrito.isEmpty) return;
     setState(() => trabajando = true);
@@ -388,7 +391,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
       if (opciones == null || !mounted) return;
       var idDireccion = int.tryParse(opciones['id_direccion']?.toString() ?? '') ?? 0;
       if (opciones['tipo_entrega'] == 'Delivery' && idDireccion == 0) {
-        final d = await AdminOfflineRepository.operar({
+        final d = await operarCliente({
           'accion':'direccion_guardar','id_usuario':idCliente!,
           'id_direccion':0,
           'departamento':opciones['departamento'],
@@ -400,7 +403,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
         idDireccion = int.tryParse(d['id_direccion'].toString()) ?? 0;
         if (idDireccion <= 0) throw StateError('Dirección no guardada');
       }
-      final r = await AdminOfflineRepository.operar({
+      final r = await operarCliente({
         'accion':'pedido_manual',
         'id_usuario':idCliente!,'id_direccion':idDireccion,
         'tipo_entrega':opciones['tipo_entrega'],
@@ -737,7 +740,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     if (acepta != true || !mounted || idCliente != id || trabajando) return;
     setState(() => trabajando = true);
     try {
-      await AdminOfflineRepository.operar({'accion':'cliente_cancelar_pedido',
+      await operarCliente({'accion':'cliente_cancelar_pedido',
         'id_usuario':id, 'id_pedido':p['id_pedido']});
       await cargar();
       aviso('Pedido cancelado correctamente');

@@ -24,6 +24,7 @@ class AdminOfflineRepository {
   static Future<void> _ultima = Future<void>.value();
   static const _authNombre = 'credenciales';
   static const _estadoNombre = 'dashboard';
+  static const _intentosNombre = 'intentos-admin';
 
   static void _soloDispositivo() {
     if (kIsWeb) {
@@ -67,6 +68,12 @@ class AdminOfflineRepository {
 
   static Future<bool> comprobarAcceso(String contrasena) async {
     _soloDispositivo();
+    final intentos = await OfflineDatabase.leer(scope, _intentosNombre);
+    final ahora = DateTime.now().millisecondsSinceEpoch;
+    final bloqueo = intentos is Map ? _entero(intentos['hasta']) : 0;
+    if (bloqueo > ahora) {
+      throw StateError('Demasiados intentos. Vuelve a intentar en unos minutos.');
+    }
     final guardado = await OfflineDatabase.leer(scope, _authNombre);
     if (guardado is! Map) return false;
     final salt = guardado['salt']?.toString() ?? '';
@@ -75,10 +82,42 @@ class AdminOfflineRepository {
     final actual = _hash(contrasena, salt);
     // Comparación de todos los caracteres de la huella.
     final a = utf8.encode(actual), b = utf8.encode(hashGuardado);
-    if (a.length != b.length) return false;
-    var diff = 0;
-    for (var i = 0; i < a.length; i++) { diff |= a[i] ^ b[i]; }
-    return diff == 0;
+    var diff = a.length ^ b.length;
+    for (var i = 0; i < min(a.length,b.length); i++) { diff |= a[i] ^ b[i]; }
+    if (diff == 0) {
+      await OfflineDatabase.guardar(scope,_intentosNombre,{'cantidad':0,'hasta':0});
+      return true;
+    }
+    final previos = intentos is Map && bloqueo <= 0 ? max(0,_entero(intentos['cantidad'])) : 0;
+    final cantidad = previos + 1;
+    await OfflineDatabase.guardar(scope,_intentosNombre,{
+      'cantidad':cantidad,
+      'hasta':cantidad >= 5 ? ahora + const Duration(minutes:5).inMilliseconds : 0,
+    });
+    return false;
+  }
+
+  static Future<void> cambiarClaveAdministrador(String actual, String nueva) async {
+    if (nueva.length < 12 || nueva.length > 128 || actual == nueva ||
+        nueva.trim().isEmpty) {
+      throw StateError('Usa una nueva contraseña diferente de 12 a 128 caracteres.');
+    }
+    if (!await comprobarAcceso(actual)) throw StateError('Contraseña actual incorrecta');
+    final random = Random.secure();
+    final salt = base64Encode(List<int>.generate(24, (_) => random.nextInt(256)));
+    await OfflineDatabase.guardar(scope,_authNombre,{'salt':salt,'hash':_hash(nueva,salt)});
+    await _mutar<void>((base) async {
+      _anotar(base,'Administrador','cambiar_clave_admin',const {});
+    });
+  }
+
+  static void _anotar(Map<String,dynamic> base,String actor,String accion,
+      Map<String,dynamic> referencias) {
+    final lista = _filas(base,'auditoria');
+    lista.add({'fecha':DateTime.now().toIso8601String(),'actor':actor,
+      'accion':accion,'referencias':referencias});
+    // Historial operativo acotado; exportar antes de superar esta capacidad.
+    base['auditoria'] = lista.length > 10000 ? lista.sublist(lista.length-10000) : lista;
   }
 
   static List<Map<String, dynamic>> _filas(
@@ -295,7 +334,8 @@ class AdminOfflineRepository {
   }
 
   static Future<T> _mutar<T>(
-      Future<T> Function(Map<String, dynamic>) funcion) async {
+      Future<T> Function(Map<String, dynamic>) funcion,
+      {void Function(Map<String,dynamic>,T)? auditar}) async {
     _soloDispositivo();
     final previo = _ultima;
     final actual = Completer<void>();
@@ -304,6 +344,7 @@ class AdminOfflineRepository {
     try {
       final base = await estado();
       final resultado = await funcion(base);
+      auditar?.call(base,resultado);
       await OfflineDatabase.guardar(scope, _estadoNombre, base);
       return resultado;
     } finally {
@@ -373,6 +414,7 @@ class AdminOfflineRepository {
         ]..sort((a,b) => (b['fecha'] ?? '').toString().compareTo((a['fecha'] ?? '').toString())),
       }};
     }
+    if (vista == 'auditoria') return {'estado':true,'items':_filas(base,'auditoria').reversed.take(500).toList()};
     if (vista == 'catalogos') return {
       'estado': true, 'categorias': categorias, 'marcas': marcas,
     };
@@ -598,7 +640,7 @@ class AdminOfflineRepository {
   });
 
   static Future<Map<String, dynamic>> operar(
-      Map<String, dynamic> datos) => _mutar((base) async {
+      Map<String, dynamic> datos, {String? actor}) => _mutar((base) async {
     final accion = datos['accion']?.toString() ?? '';
     final ahora = DateTime.now().toIso8601String();
     final mensaje = <String, dynamic>{
@@ -1210,7 +1252,103 @@ class AdminOfflineRepository {
       return mensaje;
     }
     throw StateError('Operación no disponible en el dashboard local');
+  }, auditar: actor == null ? null : (base,resultado) {
+    // Solo campos no sensibles. Nunca guardar el formulario o las claves.
+    const claves = ['id_producto','id_usuario','id_pedido','id_pago','id_compra',
+      'id_proveedor','id_direccion','id_solicitud','id_categoria','id_marca',
+      'precio','precio_oferta','stock','stock_minimo','cantidad','estado_pedido',
+      'estado_pago','monto','total','numero_comprobante'];
+    final referencias = <String,dynamic>{
+      for (final k in claves)
+        if (resultado[k] is num || resultado[k] is String) k:resultado[k]
+        else if (datos[k] is num || datos[k] is String) k:datos[k],
+    };
+    _anotar(base,actor,datos['accion']?.toString() ?? '',referencias);
   });
+
+  /// Respaldo completo de registros de negocio y cuentas de clientes.
+  /// El archivo se cifra antes de salir del dispositivo. La clave de
+  /// administrador, los tokens y las sesiones no forman parte del respaldo.
+  static Future<String> prepararCopia(String clave) async {
+    if (!await comprobarAcceso(clave)) throw StateError('Contraseña administrativa incorrecta');
+    final base = await estado();
+    final fotos = <String,String>{};
+    var bytes = 0;
+    for (final p in _filas(base,'productos')) {
+      final origen = p['imagen_url']?.toString() ?? '';
+      if (!path.isAbsolute(origen)) continue;
+      final foto = File(origen);
+      if (!await foto.exists()) continue;
+      final longitud = await foto.length();
+      bytes += longitud;
+      if (longitud > 3*1024*1024 || bytes > 24*1024*1024) {
+        throw StateError('Las fotografías superan la capacidad de la copia. Reduce su tamaño.');
+      }
+      fotos[origen] = base64Encode(await foto.readAsBytes());
+    }
+    final copia = jsonEncode({'formato':'dorada-copia-v1','fecha':DateTime.now().toIso8601String(),
+      'datos':base,'fotos':fotos});
+    if (utf8.encode(copia).length > 40*1024*1024) {
+      throw StateError('La copia supera los 40 MB.');
+    }
+    return copia;
+  }
+
+  static Future<void> restaurarCopia(String texto,String clave) async {
+    if (!await comprobarAcceso(clave)) throw StateError('Contraseña administrativa incorrecta');
+    if (utf8.encode(texto).length > 40*1024*1024) throw StateError('Archivo demasiado grande');
+    final obj = jsonDecode(texto);
+    if (obj is! Map || obj['formato'] != 'dorada-copia-v1' || obj['datos'] is! Map ||
+        obj['fotos'] is! Map) throw StateError('Archivo de respaldo incompatible');
+    final datos = Map<String,dynamic>.from(obj['datos'] as Map);
+    final fotos = Map<String,dynamic>.from(obj['fotos'] as Map);
+    final modelo = _inicial();
+    if (datos['version'] != 1 || datos['configuracion'] is! Map ||
+        _entero(datos['siguiente_id']) < _entero(modelo['siguiente_id'])) {
+      throw StateError('Formato de datos incompatible');
+    }
+    for (final tabla in modelo.keys.where((k)=>modelo[k] is List)) {
+      if (datos[tabla] is! List || (datos[tabla] as List).any((x)=>x is! Map)) {
+        throw StateError('Tabla de respaldo inválida: $tabla');
+      }
+    }
+    for (final tabla in ['accesos_clientes','soporte','auditoria']) {
+      if (datos[tabla] != null && (datos[tabla] is! List ||
+          (datos[tabla] as List).any((x)=>x is! Map))) {
+        throw StateError('Tabla de respaldo inválida: $tabla');
+      }
+    }
+    await _mutar<void>((base) async {
+      // Restaurar solo sobre una instalación sin actividad. Jamás fusionar o
+      // sobrescribir un inventario ya editado ni una venta existente.
+      if (modelo.keys.any((k)=>jsonEncode(base[k]) != jsonEncode(modelo[k]))) {
+        throw StateError('Solo se permite restaurar en una instalación nueva sin modificaciones comerciales.');
+      }
+      final productos = _filas(datos,'productos');
+      final destino = Directory(path.join(await getDatabasesPath(),'dorada_fotos_locales'));
+      await destino.create(recursive:true);
+      for (final p in productos) {
+        final origen = p['imagen_url']?.toString() ?? '';
+        if (!path.isAbsolute(origen)) continue;
+        final encoded = fotos[origen];
+        if (encoded is! String) {
+          p['imagen_url'] = '';
+          continue;
+        }
+        final bytes = base64Decode(encoded);
+        if (bytes.isEmpty || bytes.length > 3*1024*1024) throw StateError('Fotografía inválida en copia');
+        final random = Random.secure();
+        final nombre = List<int>.generate(16,(_)=>random.nextInt(256))
+            .map((n)=>n.toRadixString(16).padLeft(2,'0')).join();
+        final archivo = File(path.join(destino.path,'copia_$nombre'));
+        await archivo.writeAsBytes(bytes,flush:true);
+        p['imagen_url'] = archivo.path;
+      }
+      datos['productos'] = productos;
+      base..clear()..addAll(datos);
+      _anotar(base,'Administrador','restaurar_copia',const {});
+    });
+  }
 
   static Future<String> guardarFoto(XFile foto) async {
     _soloDispositivo();

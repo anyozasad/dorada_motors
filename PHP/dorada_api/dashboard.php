@@ -2703,6 +2703,7 @@ select:focus-visible,textarea:focus-visible{
   <?php endif; ?>
   <?php if(puede("configuracion")): ?>
   <a href="#configuracion" class="nav-main"><span class="nav-icon">⚙</span><span>Configuración</span></a>
+  <?php if(rolActual()==="Administrador"): ?><a href="#auditoria" class="nav-main"><span class="nav-icon">◷</span><span>Auditoría</span></a><?php endif; ?>
   <?php endif; ?>
  </nav>
  <div class="motto">“Potencia, Calidad y Confianza en Cada Repuesto”</div>
@@ -3311,6 +3312,15 @@ select:focus-visible,textarea:focus-visible{
 </section>
 <?php endif; ?>
 
+<?php if(rolActual()==="Administrador"): require_once __DIR__.'/auditoria_comercial.php'; $auditoriaComercial=leerAuditoriaComercial(); ?>
+<section id="auditoria" class="card page-panel">
+ <div class="section-intro"><div><h2>Auditoría administrativa</h2><p>Últimas operaciones registradas en el sistema.</p></div><button type="button" class="btn btn-light" onclick="exportarTabla('tablaAuditoria','dorada_auditoria.csv')">Exportar CSV</button></div>
+ <div class="table-wrap"><table id="tablaAuditoria"><thead><tr><th>Fecha</th><th>Responsable</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>
+ <?php foreach($auditoriaComercial as $fila): ?><tr><td><?= h($fila['fecha']) ?></td><td><?= h($fila['actor']) ?></td><td><?= h($fila['accion']) ?></td><td><?= h($fila['referencias']) ?></td></tr><?php endforeach; ?>
+ <?php if(!$auditoriaComercial): ?><tr><td colspan="4">Todavía no hay acciones registradas.</td></tr><?php endif; ?>
+ </tbody></table></div>
+</section>
+<?php endif; ?>
 <?php if(puede("reportes")): ?>
 <section id="reportes" class="card page-panel">
  <div class="section-intro"><div><h2>Reportes y análisis</h2><p>Selecciona un periodo y revisa ventas, pedidos y productos más vendidos.</p></div><div class="section-actions"><a class="btn btn-light" href="exportar_csv.php?tipo=ventas&amp;desde=<?= urlencode($reporteDesde) ?>&amp;hasta=<?= urlencode($reporteHasta) ?>">Descargar ventas CSV</a><button type="button" class="btn btn-light" onclick="window.print()">Imprimir</button><span class="badge"><?= h($reporteDesde) ?> → <?= h($reporteHasta) ?></span></div></div>
@@ -3652,6 +3662,7 @@ const nombresPanel={
  pagos:'Pagos',
  comprobantes:'Comprobantes',
  reportes:'Reportes',
+ auditoria:'Auditoría',
  soporte:'Atención al cliente',
  configuracion:'Configuración',
  };

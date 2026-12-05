@@ -7,11 +7,17 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/sistema_bootstrap.php';
+require_once __DIR__ . '/auditoria_comercial.php';
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Content-Type-Options: nosniff');
 
 function movilResponder(array $datos, int $codigo=200): never {
+    $actor=$GLOBALS['doradaAuditoriaActor']??null;
+    $accion=$GLOBALS['doradaAuditoriaAccion']??'';
+    if (is_array($actor) && $accion!=='' && $codigo>=200 && $codigo<300 && ($datos['estado']??false)===true) {
+        guardarAuditoriaMovil($actor,$accion,($GLOBALS['doradaAuditoriaDatos']??[])+$datos);
+    }
     http_response_code($codigo);
     echo json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -128,6 +134,15 @@ try {
     $u = movilUsuario($conexion);
     if (!$u) movilResponder(['estado'=>false,'mensaje'=>'Sesión administrativa vencida. Inicia sesión otra vez.'],401);
     $rol = (string)$u['rol_sistema'];
+    if ($metodo==='GET' && ($_GET['vista']??'')==='auditoria') {
+        if ($rol!=='Administrador') movilResponder(['estado'=>false,'mensaje'=>'Acceso exclusivo del administrador'],403);
+        movilResponder(['estado'=>true,'items'=>leerAuditoriaComercial()]);
+    }
+    if ($metodo==='POST' && !in_array($accion,['logout','respaldo_local_guardar'],true)) {
+        $GLOBALS['doradaAuditoriaActor']=$u;
+        $GLOBALS['doradaAuditoriaAccion']=$accion;
+        $GLOBALS['doradaAuditoriaDatos']=$datos;
+    }
     // CRUD móvil adicional; aquí el token y rol ya están validados.
     require_once __DIR__ . '/admin_movil_respaldo.php';
     require_once __DIR__ . '/admin_movil_ext.php';

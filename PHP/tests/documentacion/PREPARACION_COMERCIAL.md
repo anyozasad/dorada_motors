@@ -1,0 +1,42 @@
+# Preparación comercial — Dorada Motors
+
+La revisión mantiene las funciones del cliente y del administrador. Las operaciones
+locales usan SQLite; PHP y MySQL siguen siendo una instalación diferente.
+
+## Mejoras de esta revisión
+- Bloqueo temporal tras cinco intentos administrativos incorrectos y cambio de contraseña desde Gestión.
+- Historial de operaciones locales con actor/identificadores y campos comerciales permitidos,
+  sin almacenar contraseñas, tokens o formularios completos. Últimos 10 000 eventos
+  locales; consulta de los últimos 500. Es un registro operativo, no un sistema
+  inmutable contra un dispositivo comprometido.
+- Auditoría PHP disponible para el rol Administrador, incluida actividad de la API móvil
+  autenticada. El archivo de auditoría está protegido por la configuración del servidor.
+- Exportación de reportes e historial CSV desde el selector de archivos Android.
+- Filtro de stock crítico y agotado; mantener cantidades y precios reales.
+- Respaldo manual con AES-256-GCM y PBKDF2-HMAC-SHA256, sal y nonce aleatorios.
+  Cifrado en Android antes de escribir a la ubicación elegida. No se exportan
+  credenciales administrativas o tokens. Incluye huellas de acceso de clientes,
+  registros de negocio y fotos locales existentes. Conservar la contraseña de copia
+  por separado; no hay recuperación de una contraseña olvidada.
+- Restaurar solo en una instalación nueva no modificada, autenticada como propietario.
+  No se fusiona con la base activa. Carritos, favoritos y preferencias personales
+  no se incluyen en la copia comercial. Los archivos CSV no están cifrados.
+  No guardar ni enviar datos de clientes en ubicaciones públicas.
+
+## Antes de comercializar
+1. Probar actualización de APK sin pérdida de datos, exportar/recuperar copia en un
+   segundo Android (incluidas fotografías y cuenta de cliente), giro de pantalla,
+   cancelar selector, archivo dañado y contraseña incorrecta.
+2. Obtener clave de firma de publicación bajo custodia del propietario. La firma
+   de desarrollo usada hasta ahora no es una firma comercial estable. No desinstalar
+   una instalación con datos antes de exportar una copia recuperable.
+3. Decidir si se vende como instalación autónoma o servicio multi-dispositivo. Para
+   lo segundo se necesita servidor HTTPS, usuario MySQL restringido, aislamiento de
+   negocios y sincronización comprobada. No se han contratado servicios.
+4. Sustituir catálogo de ejemplo por inventario real y verificar precios/stock.
+5. Preparar privacidad, condiciones comerciales, soporte, licencia, mantenimiento
+   y tratamiento de datos personales. No confundir comprobantes internos con los
+   autorizados por SUNAT; integrar emisión fiscal si corresponde. Pagos digitales
+   actuales se verifican manualmente; no hay cobros automáticos.
+6. Validar en equipos físicos, revisar seguridad y rendimiento, y firmar aceptación
+   con el propietario. Las pruebas automatizadas no sustituyen esos pasos.

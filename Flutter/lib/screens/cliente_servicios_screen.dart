@@ -46,7 +46,7 @@ class _ClienteServiciosScreenState extends State<ClienteServiciosScreen> {
     setState(() => ocupado = true);
     try {
       await AdminOfflineRepository.perfilComprador(widget.idCliente);
-      await AdminOfflineRepository.operar({...datos,'id_usuario':widget.idCliente});
+      await AdminOfflineRepository.operar({...datos,'id_usuario':widget.idCliente},actor:'Cliente #${widget.idCliente}');
       aviso('Cambios guardados correctamente');
     } catch(e) {
       aviso(e.toString().replaceFirst('Bad state: ', ''));
