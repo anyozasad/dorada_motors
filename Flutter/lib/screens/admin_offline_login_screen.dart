@@ -80,7 +80,7 @@ class _AdminOfflineLoginScreenState extends State<AdminOfflineLoginScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Administrador sin laptop')),
+    appBar: AppBar(title: const Text('Administración Dorada Motors')),
     body: configurado == null
         ? const Center(child: CircularProgressIndicator())
         : Center(child: SingleChildScrollView(
@@ -88,32 +88,29 @@ class _AdminOfflineLoginScreenState extends State<AdminOfflineLoginScreen> {
           child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 450),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.phonelink_off,
-                    color: Color(0xFFB8860B), size: 64),
+                const Icon(Icons.admin_panel_settings_outlined,
+                    color: Color(0xFFC94E17), size: 64),
                 const SizedBox(height: 16),
-                Text(configurado! ? 'Entrar al dashboard local'
-                    : 'Crear acceso local', textAlign: TextAlign.center,
+                Text(configurado! ? 'Iniciar sesión'
+                    : 'Crear cuenta de administrador', textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 24,
                       fontWeight: FontWeight.w900)),
                 const SizedBox(height: 12),
                 const Text(
-                  'No necesitas encender tu laptop. Los productos, '
-                  'clientes, ventas, pagos y movimientos se guardan en '
-                  'SQLite de este teléfono, NO en MySQL. '
-                  'Esta es una base de datos independiente.',
+                  'Administra el catálogo, las ventas, los clientes '
+                  'y los movimientos de Dorada Motors.',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 14),
                 if (!configurado!) const Card(child: Padding(
                   padding: EdgeInsets.all(12),
-                  child: Text('Primer ingreso: configura tu propia '
-                    'contraseña de 8 caracteres o más. No existe una '
-                    'contraseña predeterminada. Recuerda esta clave.'),
+                  child: Text('Elige una contraseña segura de al menos '
+                    '8 caracteres para proteger el acceso a tu cuenta.'),
                 )),
                 const SizedBox(height: 14),
                 const InputDecorator(
                   decoration: InputDecoration(
-                    labelText: 'Correo del administrador local',
+                    labelText: 'Correo electrónico',
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.mail_outline),
                   ),
@@ -123,8 +120,8 @@ class _AdminOfflineLoginScreenState extends State<AdminOfflineLoginScreen> {
                 TextField(controller: password, obscureText: ocultar,
                   onSubmitted: (_) => entrar(),
                   decoration: InputDecoration(
-                    labelText: configurado! ? 'Contraseña del celular'
-                        : 'Crear contraseña local (mínimo 8)',
+                    labelText: configurado! ? 'Contraseña'
+                        : 'Crear contraseña (mínimo 8)',
                     border: const OutlineInputBorder(),
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
@@ -138,7 +135,7 @@ class _AdminOfflineLoginScreenState extends State<AdminOfflineLoginScreen> {
                   TextField(controller: confirmacion, obscureText: ocultar,
                     onSubmitted: (_) => entrar(),
                     decoration: const InputDecoration(
-                      labelText: 'Confirmar contraseña local',
+                      labelText: 'Confirmar contraseña',
                       border: OutlineInputBorder(),
                     )),
                 ],
@@ -149,8 +146,7 @@ class _AdminOfflineLoginScreenState extends State<AdminOfflineLoginScreen> {
                     : (configurado! ? 'Abrir dashboard'
                     : 'Crear acceso y abrir dashboard'))),
                 const SizedBox(height: 9),
-                const Text('La administración local es independiente de '
-                    'las cuentas de usuarios y empleados de PHP/MySQL.',
+                const Text('Tu información de acceso se mantiene protegida.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12)),
               ]),
