@@ -159,7 +159,7 @@ if (isset($_GET["logout"])) {
   </form>
  <?php endif; ?>
 
- <div class="secure">Cuenta compartida con el APK conectado a PHP/MySQL · Contraseñas protegidas · CSRF</div>
+ <div class="secure">Acceso seguro para personal autorizado · Contraseñas protegidas</div>
 </div>
 </body>
 </html>
