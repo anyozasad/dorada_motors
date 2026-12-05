@@ -41,6 +41,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   final buscar = TextEditingController();
   int? idCliente;
   int tab = 0;
+  String marcaFiltro = '';
   bool nuevo = false;
   bool trabajando = false;
   bool sincronizando = false;
@@ -397,6 +398,33 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     return const Icon(Icons.inventory_2_outlined);
   }
 
+  Iterable<Map<String,dynamic>> get filtrados => productos.where((p) {
+    final texto = buscar.text.trim().toLowerCase();
+    final campos = [p['nombre_producto'], p['nombre_marca'], p['nombre_categoria']].join(' ').toLowerCase();
+    return campos.contains(texto) && (marcaFiltro.isEmpty || p['nombre_marca'].toString() == marcaFiltro);
+  });
+
+  Widget portadaTienda() => Container(
+    margin: const EdgeInsets.only(bottom: 18),
+    padding: const EdgeInsets.all(22),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(colors: [Color(0xFF101318), Color(0xFF35302A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+      borderRadius: BorderRadius.circular(26),
+    ),
+    child: Row(children: [
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('DORADA / MOTORS', style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 11)),
+        SizedBox(height: 12),
+        Text('Tu próxima ruta empieza aquí.', style: TextStyle(color: Colors.white, fontSize: 27, height: 1.08, fontWeight: FontWeight.w900)),
+        SizedBox(height: 10),
+        Text('Repuestos para moto y motokar', style: TextStyle(color: Colors.white70, fontSize: 13)),
+      ])),
+      const SizedBox(width: 12),
+      if (productos.isNotEmpty) SizedBox(width: 92, height: 110, child: foto(productos.first['imagen_url']?.toString() ?? ''))
+      else const Icon(Icons.two_wheeler_rounded, color: AppColors.gold, size: 58),
+    ]),
+  );
+
   Widget repuesto(Map<String,dynamic> p) {
     final id = int.tryParse(p['id_producto'].toString()) ?? 0;
     final qty = carrito[id] ?? 0;
@@ -411,10 +439,10 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
         side: const BorderSide(color: AppColors.border),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           Container(
-            width: 88, height: 94,
+            width: 108, height: 122,
             padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
               color: AppColors.background,
@@ -434,7 +462,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 style: const TextStyle(fontSize: 11, color: AppColors.muted)),
               const SizedBox(height: 6),
               Text('S/ ' + precio(p).toStringAsFixed(2),
-                style: const TextStyle(fontSize: 19, color: AppColors.navy,
+                style: const TextStyle(fontSize: 22, color: AppColors.navy,
                     fontWeight: FontWeight.w900)),
               Text('Stock: $disponible',
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
@@ -604,18 +632,28 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           child: ListView(key: ValueKey(tab), padding: const EdgeInsets.all(14),
           children:switch(tab) {
             0 => [
-              RevealOnMount(child: _tituloSeccion('Encuentra tu repuesto',
-                'Productos y accesorios para moto y motokar.', Icons.two_wheeler_rounded)),
+              RevealOnMount(child: portadaTienda()),
               TextField(controller:buscar,
                 decoration:const InputDecoration(
                   labelText:'Buscar repuesto',prefixIcon:Icon(Icons.search)),
                 onChanged:(_)=>setState((){})),
-              const SizedBox(height:10),
-              for (final p in productos.where((p)=>
-                p['nombre_producto'].toString().toLowerCase().contains(
-                  buscar.text.trim().toLowerCase())))
-                repuesto(p),
-              if (productos.isEmpty)const Text('No hay productos disponibles.'),
+              const SizedBox(height:14),
+              SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+                for (final marca in ['', ...productos.map((p) => p['nombre_marca']?.toString() ?? '').where((m) => m.isNotEmpty).toSet()])
+                  Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
+                    label: Text(marca.isEmpty ? 'Todas las marcas' : marca),
+                    selected: marcaFiltro == marca,
+                    onSelected: (_) => setState(() => marcaFiltro = marca),
+                  )),
+              ])),
+              const SizedBox(height:18),
+              Row(children: [
+                const Expanded(child: Text('Explora el catálogo', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900))),
+                Text('${filtrados.length} productos', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+              ]),
+              const SizedBox(height:12),
+              for (final p in filtrados) repuesto(p),
+              if (filtrados.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No encontramos productos.'))),
             ],
             1 => [
               _tituloSeccion('Carrito', 'Revisa tus productos antes de realizar el pedido.',
