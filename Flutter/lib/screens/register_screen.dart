@@ -51,7 +51,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final token = response['token']?.toString() ?? '';
       if (response['estado'] != true || id <= 0 || token.isEmpty) {
         throw StateError('El servidor no confirmó la cuenta. '
-            'Comprueba la conexión PHP/MySQL e inténtalo de nuevo.');
+            'Verifica los datos e inténtalo nuevamente.');
       }
 
       await LocalStore.saveSession(
@@ -265,15 +265,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ),
                             ],
                           ),
-                        ),
-                        ),
-                        const SizedBox(height: 12),
-                        RevealOnMount(
-                          delay: const Duration(milliseconds: 180),
-                          child: TextButton.icon(
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.login_rounded),
-                          label: const Text('Ya tengo una cuenta'),
                         ),
                         ),
                       ],
