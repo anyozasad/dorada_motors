@@ -41,6 +41,9 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   final buscar = TextEditingController();
   int? idCliente;
   int tab = 0;
+  bool reducirAnimaciones = false;
+  Map<String,dynamic> perfil = {};
+  Map<String,dynamic> datosTienda = {};
   String marcaFiltro = '';
   bool nuevo = false;
   bool trabajando = false;
@@ -115,8 +118,12 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           if (pid != null && qty != null && qty > 0) recuperado[pid] = qty;
         }
       }
+      final preferencias = await OfflineDatabase.leer('preferencias-cliente:$id', 'ajustes');
+      final datosPerfil = await AdminOfflineRepository.perfilComprador(id);
       if (!mounted) return;
       setState(() {
+        perfil = datosPerfil;
+        reducirAnimaciones = preferencias is Map && preferencias['reducir_animaciones'] == true;
         idCliente = id;
         carrito = recuperado;
         tab = 0;
@@ -274,10 +281,12 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   Future<void> cargar() async {
     try {
       final catalogo = await AdminOfflineRepository.consultar('productos');
+      final tienda = await AdminOfflineRepository.consultar('configuracion');
       final lista = idCliente == null ? [] :
         (await AdminOfflineRepository.consultar(
           'mis_pedidos',id:idCliente))['items'] as List;
       if (mounted) setState(() {
+        datosTienda = Map<String,dynamic>.from(tienda['configuracion'] as Map);
         productos = ((catalogo['items'] as List?) ?? const [])
           .whereType<Map>().map((p)=>Map<String,dynamic>.from(p)).toList();
         pedidos = lista.whereType<Map>()
@@ -683,6 +692,131 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     );
   }
 
+  Future<void> editarMiPerfil() async {
+    final id = idCliente;
+    if (id == null || trabajando) return;
+    final campos = [for (final k in ['nombres', 'apellidos', 'telefono']) TextEditingController(text: perfil[k]?.toString() ?? '')];
+    final form = GlobalKey<FormState>();
+    final resultado = await showDialog<List<String>>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Editar mis datos'),
+      content: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < campos.length; i++) Padding(padding: const EdgeInsets.only(bottom: 12), child: TextFormField(
+          controller: campos[i],
+          keyboardType: i == 2 ? TextInputType.phone : TextInputType.name,
+          maxLength: i == 2 ? 30 : 100,
+          decoration: InputDecoration(labelText: ['Nombres', 'Apellidos', 'Teléfono'][i], counterText: ''),
+          validator: (v) => i == 0 && (v ?? '').trim().isEmpty ? 'Ingresa tus nombres' : null,
+        )),
+      ]))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+        FilledButton(onPressed: () {
+          if (form.currentState!.validate()) Navigator.pop(ctx, campos.map((c) => c.text).toList());
+        }, child: const Text('Guardar cambios')),
+      ],
+    ));
+    for (final c in campos) { c.dispose(); }
+    if (resultado == null || !mounted) return;
+    setState(() => trabajando = true);
+    try {
+      await AdminOfflineRepository.actualizarPerfilComprador(id, nombres: resultado[0], apellidos: resultado[1], telefono: resultado[2]);
+      final actualizado = await AdminOfflineRepository.perfilComprador(id);
+      if (mounted) setState(() => perfil = actualizado);
+      aviso('Tus datos se guardaron correctamente');
+    } catch (e) {
+      aviso(e.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => trabajando = false);
+    }
+  }
+
+  Future<void> guardarPreferencia(bool valor) async {
+    final id = idCliente;
+    if (id == null || trabajando) return;
+    setState(() => trabajando = true);
+    try {
+      await OfflineDatabase.guardar('preferencias-cliente:$id', 'ajustes', {'reducir_animaciones': valor});
+      if (mounted) setState(() => reducirAnimaciones = valor);
+    } catch (_) {
+      aviso('No se pudo guardar la preferencia');
+    } finally {
+      if (mounted) setState(() => trabajando = false);
+    }
+  }
+
+  Widget opcionCuenta(IconData icono, String titulo, String detalle, VoidCallback? accion) => Card(
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      leading: CircleAvatar(backgroundColor: AppColors.goldSoft, foregroundColor: AppColors.goldDark, child: Icon(icono)),
+      title: Text(titulo, style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w800)),
+      subtitle: Text(detalle),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: accion,
+    ),
+  );
+
+  void ayudaCompra() {
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Ayuda con tus compras'),
+      content: const SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text('1. Busca el repuesto y agrégalo al carrito.'),
+        SizedBox(height: 12),
+        Text('2. Revisa las cantidades y elige recojo en tienda o delivery.'),
+        SizedBox(height: 12),
+        Text('3. Confirma tu pedido. La tienda verifica el pago.'),
+        SizedBox(height: 12),
+        Text('4. Consulta el estado en Mis pedidos.'),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendido'))],
+    ));
+  }
+
+  void informacionTienda() {
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(datosTienda['nombre_comercial']?.toString() ?? 'Dorada Motors'),
+      content: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        const Text('Repuestos para motos y motokar'),
+        for (final k in ['telefono', 'direccion'])
+          if ((datosTienda[k]?.toString() ?? '').trim().isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 12), child: Text((k == 'telefono' ? 'Teléfono: ' : 'Dirección: ') + datosTienda[k].toString())),
+        if (['telefono', 'direccion'].every((k) => (datosTienda[k]?.toString() ?? '').trim().isEmpty))
+          const Padding(padding: EdgeInsets.only(top: 12), child: Text('La tienda aún no ha registrado sus datos de contacto.')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar'))],
+    ));
+  }
+
+  List<Widget> cuenta() => [
+    MetalSurface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const CircleAvatar(radius: 26, backgroundColor: AppColors.gold, foregroundColor: AppColors.navy, child: Icon(Icons.person_rounded, size: 30)),
+      const SizedBox(height: 14),
+      Text([perfil['nombres'], perfil['apellidos']].where((v) => v != null).join(' ').trim(), style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 4),
+      Text(perfil['correo']?.toString() ?? '', style: const TextStyle(color: Colors.white70)),
+    ])),
+    const SizedBox(height: 20),
+    const Text('Mi cuenta', style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 10),
+    opcionCuenta(Icons.person_outline, 'Mis datos', 'Edita tu nombre y teléfono', trabajando ? null : editarMiPerfil),
+    opcionCuenta(Icons.receipt_long_outlined, 'Mis pedidos', 'Consulta tus compras y estados', () => setState(() => tab = 2)),
+    const SizedBox(height: 14),
+    const Text('Configuración', style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 10),
+    Card(child: SwitchListTile(
+      secondary: const Icon(Icons.motion_photos_off_outlined),
+      title: const Text('Reducir animaciones', style: TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: const Text('Ajusta los efectos visuales de la tienda'),
+      value: reducirAnimaciones,
+      onChanged: trabajando ? null : guardarPreferencia,
+    )),
+    const SizedBox(height: 14),
+    const Text('Ayuda e información', style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 10),
+    opcionCuenta(Icons.help_outline_rounded, 'Cómo comprar', 'Guía de pedidos y entregas', ayudaCompra),
+    opcionCuenta(Icons.storefront_outlined, 'Información de la tienda', 'Datos de contacto registrados', informacionTienda),
+    opcionCuenta(Icons.logout_rounded, 'Cerrar sesión', 'Salir de tu cuenta', trabajando ? null : salir),
+  ];
+
   Widget _tituloSeccion(String titulo, String detalle, IconData icono) =>
       Container(
         margin: const EdgeInsets.only(bottom: 16),
@@ -782,8 +916,9 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 ],
               ])))));
     }
-    return Scaffold(
-      appBar:AppBar(title:const Text('Dorada Motors'),
+    final media = MediaQuery.of(context);
+    return MediaQuery(data: media.copyWith(disableAnimations: media.disableAnimations || reducirAnimaciones), child: Builder(builder: (context) => Scaffold(
+      appBar:AppBar(title:Text(tab == 3 ? 'Mi cuenta' : 'Dorada Motors'),
         actions:[
           if (!ApiService.requiereConfigurarServidorEnAndroid)
             IconButton(tooltip:'Actualizar pedidos',
@@ -903,7 +1038,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               ]))),
 
             ],
-            _ => [
+            2 => [
               _tituloSeccion('Mis pedidos', 'Consulta tus compras y el estado de cada pedido.',
                 Icons.receipt_long_outlined),
               if (!ApiService.requiereConfigurarServidorEnAndroid && pendientesMysql > 0)
@@ -918,6 +1053,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               for (final p in pedidos) pedidoTarjeta(p),
               if (pedidos.isEmpty) estadoVacio(Icons.receipt_long_outlined, 'Aún no hay pedidos', 'Tus compras aparecerán aquí.', comprar: true),
             ],
+            _ => cuenta(),
           }))),
       ]),
       bottomNavigationBar:Column(mainAxisSize: MainAxisSize.min, children: [
@@ -932,9 +1068,10 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
             selectedIcon:Badge(isLabelVisible: carrito.isNotEmpty, label: Text(carrito.values.fold<int>(0, (a,b) => a+b).toString()), child: const Icon(Icons.shopping_cart)), label:'Carrito'),
           const NavigationDestination(icon:Icon(Icons.receipt_long_outlined),
             selectedIcon:Icon(Icons.receipt_long), label:'Pedidos'),
+          const NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Cuenta'),
         ]),
       ]),
-    );
+    )));
   }
 }
 
