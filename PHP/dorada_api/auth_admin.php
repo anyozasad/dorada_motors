@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/config_entorno.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_name("adn_admin_session");

@@ -5,8 +5,9 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli' || getenv('DORADA_PRODUCTION') !== '1') {
     exit(1);
 }
-require_once '/var/www/html/dorada_api/conexion.php';
-require_once '/var/www/html/dorada_api/sistema_bootstrap.php';
+$apiDir = getenv('DORADA_API_DIR') ?: '/var/www/html/dorada_api';
+require_once $apiDir . '/conexion.php';
+require_once $apiDir . '/sistema_bootstrap.php';
 try {
     $total = (int)$conexion->query("SELECT COUNT(*) AS total FROM usuario WHERE rol_sistema='Administrador'")->fetch_assoc()['total'];
     // Nunca modificar credenciales de una instalación ya configurada.

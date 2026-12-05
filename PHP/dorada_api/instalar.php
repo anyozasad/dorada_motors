@@ -41,16 +41,13 @@ try {
     if (!preg_match('/^[A-Za-z0-9_]{1,64}$/D', $nombreBase)) {
         throw new RuntimeException("DB_NAME inválido");
     }
-    $sql = preg_replace(
-        '/^CREATE DATABASE IF NOT EXISTS dorada_motors\\b/mi',
-        'CREATE DATABASE IF NOT EXISTS `' . $nombreBase . '`',
-        $sql
-    );
-    $sql = preg_replace(
-        '/^USE dorada_motors\\s*;/mi',
-        'USE `' . $nombreBase . '`;',
-        $sql
-    );
+    if (!$db->select_db($nombreBase)) {
+        throw new RuntimeException("La base configurada no está disponible");
+    }
+    // La base ya existe y el usuario puede tener permisos limitados a ella.
+    // No exigir CREATE DATABASE a las cuentas de hosting compartido.
+    $sql = preg_replace('/\ACREATE DATABASE IF NOT EXISTS dorada_motors\b[^;]*;\s*/i', '', $sql);
+    $sql = preg_replace('/^USE dorada_motors\s*;/mi', '', $sql ?? '');
     if ($sql === null) {
         throw new RuntimeException("No se pudo preparar el script SQL");
     }

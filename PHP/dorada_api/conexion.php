@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/config_entorno.php';
 
 header("Content-Type: application/json; charset=UTF-8");
 
@@ -172,16 +173,10 @@ if ($faltanTablas) {
     // El SQL de demostración fue escrito para dorada_motors. Respetar
     // DB_NAME, especialmente en instalaciones heredadas y pruebas aisladas.
     // Una petición nunca debe crear tablas accidentalmente en otra base.
-    $sql = preg_replace(
-        '/^CREATE DATABASE IF NOT EXISTS dorada_motors\\b/mi',
-        'CREATE DATABASE IF NOT EXISTS `' . $nombreSeguro . '`',
-        $sql
-    );
-    $sql = preg_replace(
-        '/^USE dorada_motors\\s*;/mi',
-        'USE `' . $nombreSeguro . '`;',
-        $sql
-    );
+    // La base ya existe y el usuario puede tener permisos limitados a ella.
+    // No exigir CREATE DATABASE a las cuentas de hosting compartido.
+    $sql = preg_replace('/\ACREATE DATABASE IF NOT EXISTS dorada_motors\b[^;]*;\s*/i', '', $sql);
+    $sql = preg_replace('/^USE dorada_motors\s*;/mi', '', $sql ?? '');
     if ($sql === null) {
         error_log("Dorada Motors: no se pudo adaptar SQL a DB_NAME");
         http_response_code(500);
