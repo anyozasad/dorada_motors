@@ -22,7 +22,6 @@ import '../widgets/product_image.dart';
 import 'admin_mobile_forms.dart';
 import 'admin_mobile_purchase_form.dart';
 import 'admin_mobile_order_form.dart';
-import 'admin_offline_login_screen.dart';
 
 class AdminMobileApi {
   static const keyToken = 'adm_token';
@@ -61,7 +60,7 @@ class AdminMobileApi {
   static Future<void> guardarVentaPendiente(Map<String, dynamic> venta) async {
     final k = await _claveVentaPendiente();
     if (k == null) {
-      throw StateError('Inicia sesión como administrador de MySQL.');
+      throw StateError('Inicia sesión con una cuenta administrativa.');
     }
     final p = await SharedPreferences.getInstance();
     if (p.getString(k) != null) {
@@ -104,7 +103,7 @@ class AdminMobileApi {
     if (!login && (token.isEmpty ||
         p.getString(keyUrl) != ApiService.baseUrl)) {
       throw const AdminMobileUnauthorized(
-        'Inicia sesión en el servidor MySQL seleccionado.');
+        'Vuelve a iniciar sesión como administrador.');
     }
     final uri = Uri.parse(ApiService.baseUrl + '/admin_movil.php')
         .replace(queryParameters: method == 'GET'
@@ -126,9 +125,9 @@ class AdminMobileApi {
     try {
       decoded = jsonDecode(response.body);
     } catch (_) {
-      throw StateError('PHP no devolvió datos JSON. Revisa Apache y MySQL.');
+      throw StateError('No se pudo obtener la información. Inténtalo nuevamente.');
     }
-    if (decoded is! Map) throw StateError('Respuesta de PHP inválida');
+    if (decoded is! Map) throw StateError('No se pudo procesar la respuesta del servicio');
     final result = Map<String, dynamic>.from(decoded);
     if (response.statusCode == 401) {
       throw AdminMobileUnauthorized(
@@ -193,7 +192,7 @@ class AdminMobileApi {
     if (u is! Map || token.length != 64 ||
         !['Administrador', 'Vendedor', 'Almacen']
             .contains(u['rol_sistema']?.toString())) {
-      throw StateError('PHP no confirmó los permisos administrativos');
+      throw StateError('No se pudo verificar el acceso administrativo');
     }
     final p = await SharedPreferences.getInstance();
     await p.setString(keyToken, token);
@@ -367,21 +366,6 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
           const Text('Acceso exclusivo para el personal autorizado.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, fontSize: 12)),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: procesando ? null : () {
-              Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const AdminOfflineLoginScreen(),
-              ));
-            },
-            icon: const Icon(Icons.phone_android_outlined),
-            label: const Text('Administrar en este dispositivo'),
-          ),
-          const SizedBox(height: 8),
-          const Text('La información de este dispositivo se administra por separado '
-              'de la cuenta del servidor.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted, fontSize: 11)),
         ]),
       ),
     )),
@@ -716,7 +700,7 @@ class _AdminMobileDashboardScreenState
       final marcas = ((data['marcas'] as List?) ?? const [])
           .whereType<Map>().map((x) => Map<String, dynamic>.from(x)).toList();
       if (categorias.isEmpty || marcas.isEmpty) {
-        throw StateError('Registra categorías y marcas desde PHP primero');
+        throw StateError('Primero registra categorías y marcas');
       }
       final valores = await showDialog<Map<String, dynamic>>(
         context: context,
@@ -1484,7 +1468,7 @@ class _AdminMobileDashboardScreenState
                     textAlign: TextAlign.center),
                 const SizedBox(height: 12),
                 if (!widget.modoLocal) const Text(
-                    'Comprueba que tu servidor PHP/MySQL esté disponible '
+                    'Comprueba que el servicio de la empresa esté disponible '
                     'y que el celular tenga acceso a su dirección. '
                     'También puedes gestionar los datos guardados en este dispositivo.',
                     textAlign: TextAlign.center),
@@ -2174,7 +2158,7 @@ class _ProductoEditorState extends State<_ProductoEditor> {
                 icon: const Icon(Icons.save_outlined),
                 label: Text(subiendo ? 'Guardando foto...'
                   : (widget.modoLocal ? 'Guardar en el celular'
-                  : 'Guardar en MySQL')))),
+                  : 'Guardar cambios')))),
         ])),
       ),
     ));
