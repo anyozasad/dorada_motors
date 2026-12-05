@@ -401,29 +401,68 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   Iterable<Map<String,dynamic>> get filtrados => productos.where((p) {
     final texto = buscar.text.trim().toLowerCase();
     final campos = [p['nombre_producto'], p['nombre_marca'], p['nombre_categoria']].join(' ').toLowerCase();
-    return campos.contains(texto) && (marcaFiltro.isEmpty || p['nombre_marca'].toString() == marcaFiltro);
+    return campos.contains(texto) && (marcaFiltro.isEmpty || p['nombre_marca'].toString() == marcaFiltro) && (categoriaFiltro.isEmpty || p['nombre_categoria'].toString() == categoriaFiltro);
   });
 
-  Widget portadaTienda() => Container(
-    margin: const EdgeInsets.only(bottom: 18),
-    padding: const EdgeInsets.all(22),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(colors: [Color(0xFF101318), Color(0xFF35302A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-      borderRadius: BorderRadius.circular(26),
-    ),
-    child: Row(children: [
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('DORADA / MOTORS', style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 11)),
-        SizedBox(height: 12),
-        Text('Tu próxima ruta empieza aquí.', style: TextStyle(color: Colors.white, fontSize: 27, height: 1.08, fontWeight: FontWeight.w900)),
-        SizedBox(height: 10),
-        Text('Repuestos para moto y motokar', style: TextStyle(color: Colors.white70, fontSize: 13)),
-      ])),
-      const SizedBox(width: 12),
-      if (productos.isNotEmpty) SizedBox(width: 92, height: 110, child: foto(productos.first['imagen_url']?.toString() ?? ''))
-      else const Icon(Icons.two_wheeler_rounded, color: AppColors.gold, size: 58),
-    ]),
-  );
+  int portadaActual = 0;
+  String categoriaFiltro = '';
+
+  Widget portadaTienda() {
+    final destacados = productos.where((p) => stock(p) > 0 && (p['imagen_url']?.toString() ?? '').isNotEmpty).take(5).toList();
+    final cantidad = destacados.isEmpty ? 1 : destacados.length;
+    return Column(children: [
+      SizedBox(height: 224, child: PageView.builder(
+        itemCount: cantidad,
+        onPageChanged: (i) => setState(() => portadaActual = i),
+        itemBuilder: (context, i) {
+          final producto = destacados.isEmpty ? null : destacados[i];
+          return Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF101318), Color(0xFF35302A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(26),
+            ),
+            child: Stack(children: [
+              Positioned(right: -32, top: -30, child: Container(width: 194, height: 194,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.gold.withValues(alpha: .18), width: 22)))),
+              Positioned(right: -26, bottom: -60, child: Container(width: 180, height: 180,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.gold.withValues(alpha: .08)))),
+              Padding(padding: const EdgeInsets.all(18), child: Row(children: [
+                Expanded(flex: 6, child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Text('DORADA MOTORS', style: TextStyle(color: AppColors.gold, fontSize: 10, letterSpacing: 1.6, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 10),
+                  Text(producto == null ? 'Equipa tu próxima ruta' : producto['nombre_producto'].toString(),
+                    maxLines: 3, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 23, height: 1.06, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 8),
+                  Text(producto == null ? 'Moto y motokar' : 'S/ '+precio(producto).toStringAsFixed(2),
+                    style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w700)),
+                  if (producto != null) ...[
+                    const SizedBox(height: 10),
+                    FilledButton(onPressed: trabajando || (carrito[int.tryParse(producto['id_producto'].toString()) ?? 0] ?? 0) >= stock(producto) ? null : () => cambiar(producto, 1),
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.gold, foregroundColor: AppColors.navy, minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                      child: const Text('Agregar al carrito')),
+                  ],
+                ])),
+                const SizedBox(width: 10),
+                Expanded(flex: 4, child: producto == null ? const Icon(Icons.two_wheeler_rounded, color: AppColors.gold, size: 58)
+                  : foto(producto['imagen_url']?.toString() ?? '')),
+              ])),
+            ]),
+          );
+        },
+      )),
+      const SizedBox(height: 12),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (var i = 0; i < cantidad; i++)
+          AnimatedContainer(duration: Duration(milliseconds: MediaQuery.of(context).disableAnimations ? 0 : 200),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: portadaActual == i ? 22 : 7, height: 7,
+            decoration: BoxDecoration(color: portadaActual == i ? AppColors.goldDark : AppColors.border, borderRadius: BorderRadius.circular(8))),
+      ]),
+      const SizedBox(height: 18),
+    ]);
+  }
 
   Widget tarjetaCatalogo(Map<String,dynamic> p) {
     final id = int.tryParse(p['id_producto'].toString()) ?? 0;
@@ -718,6 +757,15 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                     label: Text(marca.isEmpty ? 'Todas las marcas' : marca),
                     selected: marcaFiltro == marca,
                     onSelected: (_) => setState(() => marcaFiltro = marca),
+                  )),
+              ])),
+              const SizedBox(height: 8),
+              SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+                for (final categoria in ['', ...productos.map((p) => p['nombre_categoria']?.toString() ?? '').where((c) => c.isNotEmpty).toSet()])
+                  Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
+                    label: Text(categoria.isEmpty ? 'Categorías' : categoria),
+                    selected: categoriaFiltro == categoria,
+                    onSelected: (_) => setState(() => categoriaFiltro = categoria),
                   )),
               ])),
               const SizedBox(height:18),
