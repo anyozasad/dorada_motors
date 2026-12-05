@@ -348,17 +348,17 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
 
   Future<void> confirmarCompra() async {
     if (idCliente == null || trabajando || carrito.isEmpty) return;
-    await cargar();
-    if (!mounted || idCliente == null || trabajando) return;
-    if (!carritoValido) {
-      aviso('Revisa las cantidades y los artículos retirados antes de comprar.');
-      return;
-    }
-    final opciones = await Navigator.push<Map<String,dynamic>>(context,
-      MaterialPageRoute(builder: (_) => _LocalCheckout(total: total, unidades: carrito.values.fold<int>(0, (a,b) => a+b))));
-    if (opciones == null || !mounted) return;
     setState(() => trabajando = true);
     try {
+      await cargar();
+      if (!mounted || idCliente == null) return;
+      if (!carritoValido) {
+        aviso('Revisa las cantidades y los artículos retirados antes de comprar.');
+        return;
+      }
+      final opciones = await Navigator.push<Map<String,dynamic>>(context,
+        MaterialPageRoute(builder: (_) => _LocalCheckout(total: total, unidades: carrito.values.fold<int>(0, (a,b) => a+b))));
+      if (opciones == null || !mounted) return;
       var idDireccion = 0;
       if (opciones['tipo_entrega'] == 'Delivery') {
         final d = await AdminOfflineRepository.operar({
