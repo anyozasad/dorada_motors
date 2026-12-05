@@ -867,7 +867,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           }))),
       ]),
       bottomNavigationBar:Column(mainAxisSize: MainAxisSize.min, children: [
-        if (tab == 0 && carrito.isNotEmpty) Material(color: Colors.white, child: SafeArea(top: false, bottom: false, child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 8), child: FilledButton.icon(onPressed: trabajando ? null : () => setState(() => tab = 1), icon: const Icon(Icons.shopping_bag_outlined), label: Text('Ver carrito · S/ '+total.toStringAsFixed(2))))),
+        if (tab == 0 && carrito.isNotEmpty) Material(color: Colors.white, child: SafeArea(top: false, bottom: false, child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 8), child: FilledButton.icon(onPressed: trabajando ? null : () => setState(() => tab = 1), icon: const Icon(Icons.shopping_bag_outlined), label: Text('Ver carrito · S/ '+total.toStringAsFixed(2)))))),
         NavigationBar(
         selectedIndex:tab,
         onDestinationSelected:(v)=>setState(()=>tab=v),
