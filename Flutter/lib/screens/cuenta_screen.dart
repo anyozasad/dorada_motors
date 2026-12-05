@@ -203,7 +203,7 @@ class _CuentaScreenState extends State<CuentaScreen> {
                               const Text('Datos personales',
                                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
                               const SizedBox(height: 6),
-                              const Text('Sin internet se guardan en SQLite; MySQL se actualiza al reconectar.',
+                              const Text('Actualiza tus datos personales y guarda los cambios.',
                                   style: TextStyle(color: AppColors.muted)),
                               const SizedBox(height: 20),
                               TextFormField(
