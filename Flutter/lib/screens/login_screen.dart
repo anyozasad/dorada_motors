@@ -97,9 +97,11 @@ class _LoginScreenState extends State<LoginScreen> {
           _passwordController.clear();
           await _openClienteLocal(correoInicial: correo, claveInicial: clave);
         } catch (_) {
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No se pudo iniciar sesión. Inténtalo nuevamente.')),
-          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('No se pudo iniciar sesión. Inténtalo nuevamente.')),
+            );
+          }
         } finally {
           if (mounted) setState(() => _loading = false);
         }
