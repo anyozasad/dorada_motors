@@ -15,6 +15,7 @@ import '../services/api_service.dart';
 import '../services/admin_offline_repository.dart';
 import '../services/admin_local_backup.dart';
 import '../services/archivos_comerciales.dart';
+import '../widgets/escaner_producto.dart';
 import '../services/api_server_address.dart';
 import '../services/local_store.dart';
 import '../services/product_image_url.dart';
@@ -1589,7 +1590,7 @@ class _AdminMobileDashboardScreenState
     finally{if(mounted)setState(()=>guardando=false);}
   }
 
-  Future<void> exportarCsv(String tipo) async {
+  Future<void> exportarCsv(String tipo, {String formato='csv'}) async {
     if(guardando)return;
     setState(()=>guardando=true);
     try {
@@ -1599,12 +1600,26 @@ class _AdminMobileDashboardScreenState
         'productos'=>['nombre_producto','cantidad','importe'],
         _=>['fecha','actor','accion','referencias'],
       };
-      final csv=ArchivosComerciales.csv(columnas,filas);
-      final ok=await ArchivosComerciales.guardarCsv('dorada_${tipo}_${DateTime.now().toIso8601String().substring(0,10)}.csv',csv);
-      if(ok)mensajeArchivo('Reporte CSV guardado correctamente');
+      final nombre='dorada_${tipo}_${DateTime.now().toIso8601String().substring(0,10)}.$formato';
+      final titulo=tipo=='auditoria'?'Historial de actividades':tipo=='ventas'?'Ventas y cobros · $periodoGraficas':'Productos más vendidos · $periodoGraficas';
+      final ok=formato=='csv'
+        ?await ArchivosComerciales.guardarCsv(nombre,ArchivosComerciales.csv(columnas,filas))
+        :await ArchivosComerciales.guardarReporte(nombre,formato,titulo,columnas,filas);
+      if(ok)mensajeArchivo('Reporte ${formato.toUpperCase()} guardado correctamente');
     }catch(e){mensajeArchivo(e.toString().replaceFirst('Bad state: ',''));}
     finally{if(mounted)setState(()=>guardando=false);}
   }
+
+  Widget menuExportar(String tipo,String texto)=>PopupMenuButton<String>(
+    tooltip:'Exportar $texto',onSelected:(formato)=>exportarCsv(tipo,formato:formato),
+    itemBuilder:(_)=>const [
+      PopupMenuItem(value:'pdf',child:Text('Documento PDF')),
+      PopupMenuItem(value:'xlsx',child:Text('Libro Excel (.xlsx)')),
+      PopupMenuItem(value:'csv',child:Text('Archivo CSV')),
+    ],
+    enabled:!guardando,child:Padding(padding:const EdgeInsets.all(12),child:Row(
+      mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.download_outlined),const SizedBox(width:6),Text(texto)])),
+  );
 
   Widget analisis(Map<String,dynamic> datosReporte, {bool error = false}) {
     return DashboardGraficas(
@@ -2129,6 +2144,7 @@ class _AdminMobileDashboardScreenState
       ]),
       for(final m in const {'ventas':'Ventas brutas','cobros':'Cobros confirmados','reembolsos':'Reembolsos registrados','gastos':'Gastos de caja','otros_ingresos':'Otros ingresos de caja','compras':'Compras registradas (no necesariamente pagadas)','flujo':'Flujo registrado (sin pagos de compras no registrados)'}.entries)
         registro(m.value,'Periodo seleccionado',Icons.account_balance_wallet_outlined,cifra:monedaComercial(datos[m.key])),
+      registro('Margen bruto de repuestos con costo registrado','No incluye impuestos, gastos ni delivery. ${datos['lineas_sin_costo']??0} líneas sin costo histórico; el margen puede ser parcial.',Icons.trending_up,cifra:monedaComercial(datos['margen_conocido'])),
       encabezado('Cuentas por cobrar','Saldos actuales de todos los pedidos activos.'),
       registro('Saldo pendiente total','Sin pedidos cancelados o devueltos.',Icons.payments_outlined,cifra:monedaComercial(datos['por_cobrar'])),
       for(final p in items) registro(p['nombre'].toString(),'${p['pedidos']} pedido(s) con saldo',Icons.person_outline,cifra:monedaComercial(p['saldo'])),
@@ -2150,7 +2166,7 @@ class _AdminMobileDashboardScreenState
     ];
     if (vista == 'auditoria') return [
       encabezado('Historial de actividades','Últimas acciones registradas. No incluye contraseñas ni tokens.'),
-      if(ArchivosComerciales.disponible) OutlinedButton.icon(onPressed:guardando?null:()=>exportarCsv('auditoria'),icon:const Icon(Icons.download_outlined),label:const Text('Exportar historial CSV')),
+      if(ArchivosComerciales.disponible) menuExportar('auditoria','Exportar historial'),
       for(final p in items) registro((p['accion']??'Acción').toString().replaceAll('_',' '),
         '${p['fecha']} · ${p['actor'] ?? p['usuario'] ?? 'Personal'}\n${p['referencias'] ?? p['detalle'] ?? ''}',Icons.history_rounded),
       if(items.isEmpty) const Text('Todavía no hay acciones registradas.'),
@@ -2159,8 +2175,8 @@ class _AdminMobileDashboardScreenState
       return [
         encabezado('Reportes y análisis', 'Consulta ventas, cobros y productos del periodo seleccionado.'),
         if(ArchivosComerciales.disponible) Wrap(spacing:8,runSpacing:4,children:[
-          OutlinedButton.icon(onPressed:guardando?null:()=>exportarCsv('ventas'),icon:const Icon(Icons.download_outlined),label:const Text('Ventas CSV')),
-          OutlinedButton.icon(onPressed:guardando?null:()=>exportarCsv('productos'),icon:const Icon(Icons.download_outlined),label:const Text('Productos CSV')),
+          menuExportar('ventas','Exportar ventas'),
+          menuExportar('productos','Exportar productos'),
         ]),
         analisis(datos),
       ];
@@ -2186,6 +2202,7 @@ class _ProductoEditorState extends State<_ProductoEditor> {
   XFile? fotoNueva;
   Uint8List? imagenPrevia;
   bool subiendo = false;
+  int revisionCodigo=0;
 
   Future<void> elegirFoto() async {
     try {
@@ -2234,6 +2251,7 @@ class _ProductoEditorState extends State<_ProductoEditor> {
       'id_producto': p['id_producto'] ?? 0,
       'nombre_producto': p['nombre_producto'] ?? '',
       if(widget.modoLocal)'codigo_barras':p['codigo_barras']??'',
+      if(widget.modoLocal)'costo_unitario':p['costo_unitario']?.toString()??'',
       'descripcion': p['descripcion'] ?? '',
       'precio': p['precio']?.toString() ?? '',
       'precio_oferta': p['precio_oferta']?.toString() ?? '',
@@ -2253,6 +2271,7 @@ class _ProductoEditorState extends State<_ProductoEditor> {
       bool requerido = false}) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextFormField(
+      key:key=='codigo_barras'?ValueKey('codigo-$revisionCodigo'):null,
       initialValue: valores[key]?.toString() ?? '',
       decoration: InputDecoration(labelText: label),
       keyboardType: numero ? const TextInputType.numberWithOptions(
@@ -2295,6 +2314,13 @@ class _ProductoEditorState extends State<_ProductoEditor> {
               children: [
                 campo('Nombre', 'nombre_producto', requerido: true),
                 if(widget.modoLocal) campo('Código de producto / barras (opcional)','codigo_barras'),
+                if(widget.modoLocal&&EscanerProducto.disponible) OutlinedButton.icon(
+                  onPressed:subiendo?null:()async{
+                    final codigo=await EscanerProducto.abrir(context);
+                    if(!mounted||codigo==null)return;
+                    setState(()=>{valores['codigo_barras']=codigo,revisionCodigo++});
+                  },icon:const Icon(Icons.qr_code_scanner),label:const Text('Escanear código')),
+                if(widget.modoLocal) campo('Costo unitario referencial (S/, opcional)','costo_unitario',numero:true),
                 DropdownButtonFormField<String>(
                   initialValue: valores['id_categoria'].toString(),
                   isExpanded: true,

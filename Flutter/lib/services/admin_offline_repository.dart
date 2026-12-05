@@ -847,10 +847,13 @@ class AdminOfflineRepository {
           productos.any((p)=>_entero(p['id_producto'])!=idReal&&p['codigo_barras']?.toString().toLowerCase()==codigo.toLowerCase()))) {
         throw StateError('Código de producto inválido o duplicado');
       }
+      final costoRaw=(datos['costo_unitario']??(i>=0?productos[i]['costo_unitario']:null))?.toString().trim()??'';
+      final costo=costoRaw.isEmpty?null:CajaComercial.soles(CajaComercial.dinero(costoRaw,permitirCero:true));
       final previo = i >= 0 ? _entero(productos[i]['stock']) : 0;
       final producto = <String, dynamic>{
         'id_producto': idReal, 'id_categoria': cat, 'id_marca': marca,
         'codigo_barras':codigo,
+        'costo_unitario':costo,
         if(i>=0 && productos[i]['archivado']==true) 'archivado':true,
         'nombre_producto': nombre,
         'descripcion': datos['descripcion'] ?? '',
@@ -1078,6 +1081,7 @@ class AdminOfflineRepository {
           'id_producto': idProducto, 'nombre_producto': p['nombre_producto'],
           'cantidad': cantidad, 'precio_unitario': precio,
           'precio_compra': precio, 'subtotal': parcial,
+          if(!compra && p['costo_unitario']!=null)'costo_historico':p['costo_unitario'],
           'stock_anterior': anterior,
         });
       }
@@ -1126,6 +1130,7 @@ class AdminOfflineRepository {
           'id_pedido':idPedido,'id_usuario':personaId,
           'id_direccion':entrega=='Delivery'?direccionId:null,
           'fecha_pedido':ahora,'estado_pedido':directa?'Completado':'Pendiente','total':total,
+          if(directa)'fecha_completado':ahora,
           'tipo_entrega':entrega,'nombres':cliente['nombres'],
           'apellidos':cliente['apellidos']??'','correo':cliente['correo']??'',
         });
@@ -1256,6 +1261,7 @@ class AdminOfflineRepository {
       }
       pedidos[index]['estado_pedido']=nuevo;
       pedidos[index]['fecha_actualizacion']=ahora;
+      if(nuevo=='Completado')pedidos[index]['fecha_completado']=ahora;
       base['pedidos']=pedidos;
       return mensaje;
     }

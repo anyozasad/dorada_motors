@@ -113,6 +113,22 @@ class CajaComercial {
     final gastos=filas(base,'movimientos_caja').where((p)=>p['tipo']=='Gasto'&&dentro(p['fecha'])).fold<int>(0,(a,p)=>a+centimos(p['monto']));
     final otros=filas(base,'movimientos_caja').where((p)=>p['tipo']=='Ingreso'&&dentro(p['fecha'])).fold<int>(0,(a,p)=>a+centimos(p['monto']));
     final compras=filas(base,'compras').where((p)=>p['estado']!='Anulado'&&dentro(p['fecha_compra'])).fold<int>(0,(a,p)=>a+centimos(p['total']));
+    final completados=pedidos.where((p)=>['Completado','Devuelto'].contains(p['estado_pedido'])&&
+      dentro(p['fecha_completado']??p['fecha_pedido'])).map((p)=>id(p['id_pedido'])).toSet();
+    var margen=0;
+    var sinCosto=0;
+    void agregarLinea(Map<String,dynamic> linea,int signo) {
+      if(linea['costo_historico']==null){sinCosto++;return;}
+      margen+=signo*(centimos(linea['subtotal'])-centimos(linea['costo_historico'])*id(linea['cantidad']));
+    }
+    for(final linea in filas(base,'detalle_pedido')){
+      if(completados.contains(id(linea['id_pedido'])))agregarLinea(linea,1);
+    }
+    for(final dev in filas(base,'devoluciones').where((p)=>dentro(p['fecha']))){
+      for(final linea in ((dev['lineas'] as List?)??const []).whereType<Map>()){
+        agregarLinea(Map<String,dynamic>.from(linea),-1);
+      }
+    }
     final porCliente=<int,Map<String,dynamic>>{};
     for(final p in pedidos.where((p)=>p['estado_pedido']!='Devuelto')){
       final abonado=pagos.where((a)=>id(a['id_pedido'])==id(p['id_pedido'])).fold<int>(0,(a,x)=>a+centimos(x['monto']));
@@ -127,6 +143,7 @@ class CajaComercial {
     return {'estado':true,'ventas':soles(ventas),'cobros':soles(cobros),'reembolsos':soles(reembolsos),
       'gastos':soles(gastos),'otros_ingresos':soles(otros),'compras':soles(compras),
       'flujo':soles(cobros+otros-gastos-reembolsos),
+      'margen_conocido':soles(margen),'lineas_sin_costo':sinCosto,
       'por_cobrar':soles(cuentas.fold<int>(0,(a,p)=>a+centimos(p['saldo']))),'items':cuentas};
   }
 }

@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
     private var payload: ByteArray? = null
     private var password: String? = null
     private var action: String? = null
+    private var reportFormat: String? = null
     private val maxBytes = 40 * 1024 * 1024
     private val magic = "DORADA-BACKUP-1".toByteArray(Charsets.US_ASCII)
 
@@ -27,7 +28,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dorada_motors/archivos")
             .setMethodCallHandler { call, result ->
-                if (call.method !in listOf("guardarCsv", "guardarCopia", "abrirCopia")) {
+                if (call.method !in listOf("guardarCsv", "guardarReporte", "guardarCopia", "abrirCopia")) {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
@@ -37,7 +38,12 @@ class MainActivity : FlutterActivity() {
                 }
                 val isOpen = call.method == "abrirCopia"
                 val clave = call.argument<String>("clave")
-                if (call.method != "guardarCsv" && (clave == null || clave.length !in 12..128)) {
+                val formato = call.argument<String>("formato")
+                if (call.method == "guardarReporte" && formato !in listOf("pdf", "xlsx")) {
+                    result.error("FORMAT", "Formato de reporte inválido.", null)
+                    return@setMethodCallHandler
+                }
+                if (call.method in listOf("guardarCopia", "abrirCopia") && (clave == null || clave.length !in 12..128)) {
                     result.error("KEY", "La contraseña de la copia requiere de 12 a 128 caracteres.", null)
                     return@setMethodCallHandler
                 }
@@ -50,12 +56,19 @@ class MainActivity : FlutterActivity() {
                 payload = bytes
                 password = clave
                 action = call.method
+                reportFormat = formato
                 try {
                     val intent = Intent(if (isOpen) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = if (isOpen) "*/*" else if (call.method == "guardarCsv") "text/csv" else "application/octet-stream"
+                        type = when {
+                            isOpen -> "*/*"
+                            call.method == "guardarCsv" -> "text/csv"
+                            formato == "pdf" && call.method == "guardarReporte" -> "application/pdf"
+                            formato == "xlsx" && call.method == "guardarReporte" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                            else -> "application/octet-stream"
+                        }
                         if (!isOpen) putExtra(Intent.EXTRA_TITLE,
-                            if (call.method == "guardarCsv") call.argument<String>("nombre") ?: "dorada.csv"
+                            if (call.method in listOf("guardarCsv","guardarReporte")) call.argument<String>("nombre") ?: "dorada.csv"
                             else "Dorada_Motors_" + System.currentTimeMillis() + ".dorada")
                     }
                     @Suppress("DEPRECATION")
@@ -72,6 +85,7 @@ class MainActivity : FlutterActivity() {
         payload = null
         password = null
         action = null
+        reportFormat = null
     }
 
     @Deprecated("Deprecated in Android; used for the system document picker.")
@@ -80,6 +94,7 @@ class MainActivity : FlutterActivity() {
         if (requestCode != 7601) return
         val callback = pending ?: return
         val mode = action
+        val formato = reportFormat
         val bytes = payload
         val clave = password
         val uri = data?.data
@@ -104,7 +119,11 @@ class MainActivity : FlutterActivity() {
                     } ?: throw IllegalArgumentException("empty")
                     decrypt(encrypted, clave!!).toString(Charsets.UTF_8)
                 } else {
-                    val output = if (mode == "guardarCopia") encrypt(bytes!!, clave!!) else bytes!!
+                    val output = when (mode) {
+                        "guardarCopia" -> encrypt(bytes!!, clave!!)
+                        "guardarReporte" -> ReportesComerciales.generar(bytes!!, formato!!)
+                        else -> bytes!!
+                    }
                     contentResolver.openOutputStream(uri, "wt")?.use { it.write(output) }
                         ?: throw IllegalArgumentException("output")
                     true

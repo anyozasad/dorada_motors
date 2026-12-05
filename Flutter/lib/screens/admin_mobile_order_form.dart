@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings
 import 'package:flutter/material.dart';
+import '../widgets/escaner_producto.dart';
 
 /// Formulario de pedido manual con múltiples repuestos y dirección opcional.
 class AdminMobileOrderForm extends StatefulWidget {
@@ -99,6 +100,12 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
       return;
     }
     setState((){linea.producto=resultados.single['id_producto'].toString();linea.revision++;});
+  }
+
+  Future<void> escanearLinea(_LineaVenta linea) async {
+    final codigo=await EscanerProducto.abrir(context);
+    if(!mounted||codigo==null||!lineas.contains(linea))return;
+    buscarCodigo(linea,codigo);
   }
 
   void guardar() {
@@ -217,6 +224,9 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
                                   (_) => item.dispose());
                             })),
                       ]),
+                      if(widget.directa&&EscanerProducto.disponible) OutlinedButton.icon(
+                        onPressed:()=>escanearLinea(lineas[i]),icon:const Icon(Icons.qr_code_scanner),
+                        label:const Text('Escanear producto')),
                       if(widget.directa) Padding(padding:const EdgeInsets.only(bottom:8),child:TextFormField(
                         decoration:const InputDecoration(labelText:'Buscar código / ID y presionar Intro',prefixIcon:Icon(Icons.qr_code_scanner)),
                         textInputAction:TextInputAction.search,onFieldSubmitted:(v)=>buscarCodigo(lineas[i],v))),
