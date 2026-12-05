@@ -328,9 +328,8 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
           const SizedBox(height: 12),
           Text(ApiService.requiereConfigurarServidorEnAndroid
-              ? 'Inicia sesión con la cuenta registrada en el dashboard PHP. '
-                'Necesitas que MySQL esté disponible en un servidor.'
-              : 'Cuenta del dashboard PHP/MySQL',
+              ? 'Ingresa con la cuenta proporcionada por tu empresa.'
+              : 'Ingresa con tu cuenta administrativa',
               textAlign: TextAlign.center),
           if (ApiService.requiereConfigurarServidorEnAndroid) ...[
             const SizedBox(height: 18),
@@ -338,7 +337,7 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
               controller: direccionServidor,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
-                labelText: 'Dirección de tu servidor PHP',
+                labelText: 'Dirección del servicio de la empresa',
                 hintText: 'https://tu-dominio.com/dorada_api',
                 prefixIcon: Icon(Icons.language_outlined),
               ),
@@ -365,7 +364,7 @@ class _AdminMobileLoginScreenState extends State<AdminMobileLoginScreen> {
               label: Text(procesando ? 'Verificando...' :
                   'ENTRAR AL DASHBOARD')),
           const SizedBox(height: 12),
-          const Text('Acceso exclusivo a Administrador, Vendedor y Almacén.',
+          const Text('Acceso exclusivo para el personal autorizado.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, fontSize: 12)),
           const SizedBox(height: 12),
@@ -517,8 +516,8 @@ class _AdminMobileDashboardScreenState
       if (!mounted) return true;
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(r['mensaje']?.toString() ??
-              (widget.modoLocal ? 'Guardado en SQLite de este celular' :
-              'Actualizado en MySQL'))));
+              (widget.modoLocal ? 'Cambios guardados correctamente' :
+              'Cambios actualizados correctamente'))));
       await cargar();
       if (widget.modoLocal) unawaited(_respaldoSilencioso());
       return true;
@@ -542,7 +541,7 @@ class _AdminMobileDashboardScreenState
       final envio = await AdminMobileApi.operar(
           await AdminLocalBackup.preparar());
       if (mounted && envio['estado'] == true) {
-        setState(() => respaldoEstado = 'Respaldo verificado en MySQL');
+        setState(() => respaldoEstado = 'Copia de seguridad actualizada');
       }
     } catch (_) {
       if (mounted) setState(() =>
@@ -569,30 +568,30 @@ class _AdminMobileDashboardScreenState
     final datosDialogo = await showDialog<Map<String, String>>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Respaldar SQLite en MySQL'),
+        title: const Text('Guardar copia de seguridad'),
         content: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min, children: [
             const Text('Se guardará una copia de productos, clientes, '
-                'ventas e inventario en MySQL. El dashboard remoto NO '
-                'fusionará estas operaciones automáticamente. '
-                'Puedes continuar utilizando el sistema mientras tanto.'),
+                'ventas e inventario. Los registros de esta cuenta '
+                'se conservarán y no se modificarán las ventas '
+                'ni el stock de la plataforma central.'),
             const SizedBox(height: 12),
             TextField(controller: urlController,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
-                labelText: 'Servidor PHP/MySQL',
+                labelText: 'Dirección del servicio',
                 hintText: 'https://tu-dominio.com/dorada_api',
                 border: OutlineInputBorder())),
             const SizedBox(height: 12),
             TextField(controller: correoController,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                labelText: 'Correo del administrador en MySQL',
+                labelText: 'Correo electrónico',
                 border: OutlineInputBorder())),
             const SizedBox(height: 12),
             TextField(controller: claveController, obscureText: true,
               decoration: const InputDecoration(
-                labelText: 'Contraseña del administrador en MySQL',
+                labelText: 'Contraseña',
                 border: OutlineInputBorder())),
           ],
         )),
@@ -604,7 +603,7 @@ class _AdminMobileDashboardScreenState
               'url': urlController.text.trim(),
               'correo': correoController.text.trim(),
               'clave': claveController.text,
-            }), child: const Text('Guardar copia en MySQL')),
+            }), child: const Text('Guardar copia')),
         ],
       ),
     );
@@ -619,7 +618,7 @@ class _AdminMobileDashboardScreenState
       final normalizada = ApiServerAddress.normalizar(
           datosDialogo['url'] ?? '');
       if (normalizada.isEmpty) {
-        throw StateError('Necesitas una URL de PHP/MySQL válida.');
+        throw StateError('Ingresa una dirección de servicio válida.');
       }
       final uri = Uri.parse(normalizada);
       final host = uri.host.toLowerCase();
@@ -646,17 +645,17 @@ class _AdminMobileDashboardScreenState
           await AdminLocalBackup.preparar());
       if (respuesta['estado'] != true ||
           (respuesta['checksum']?.toString() ?? '').length != 64) {
-        throw StateError('MySQL no confirmó el respaldo.');
+        throw StateError('No se pudo confirmar la copia de seguridad.');
       }
       await LocalStore.saveApiBaseUrl(normalizada);
       conectado = true;
       if (mounted) {
         setState(() => respaldoEstado =
-            'Respaldo confirmado en MySQL');
+            'Copia de seguridad guardada');
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Copia confirmada en MySQL. '
-              'Puedes verla en Dashboard PHP → Datos del celular. '
-              'Las tablas operativas siguen independientes.')));
+          content: Text('Copia de seguridad guardada. '
+              'Puedes revisarla desde Datos del celular en el panel administrativo. '
+              'Esta copia no cambia el inventario principal.')));
       }
     } catch (e) {
       if (!conectado) ApiService.configurarServidor(anterior);
@@ -748,10 +747,10 @@ class _AdminMobileDashboardScreenState
     final accion = await showDialog<String>(
       context: context, builder: (ctx) => AlertDialog(
         title: const Text('Venta pendiente de verificación'),
-        content: const Text('Es posible que MySQL haya guardado esta venta '
-            'pero la respuesta no llegara al celular. Reintentar con '
-            'el mismo código evita descontar el stock dos veces. '
-            'No descartes hasta comprobar en el historial de pedidos.'),
+        content: const Text('Es posible que la venta se haya registrado, '
+            'pero no se recibió su confirmación. Reintentar con '
+            'el mismo código evita duplicarla. '
+            'Comprueba primero el historial de pedidos.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, 'volver'),
               child: const Text('Volver')),
@@ -807,8 +806,7 @@ class _AdminMobileDashboardScreenState
         });
       if (formulario == null || !mounted) return;
       if (!await confirmar(widget.modoLocal
-          ? 'Se guardará esta venta y descontará el stock '
-            'solo en SQLite del celular. ¿Confirmar?'
+          ? 'Se registrará la venta y se actualizará el inventario. ¿Confirmas?'
           : 'Se registrará la venta, el detalle, '
             'el pago pendiente y se descontará el stock. ¿Confirmas?')
           || !mounted) return;
@@ -1396,7 +1394,7 @@ class _AdminMobileDashboardScreenState
         actions: [
           if (widget.modoLocal)
             IconButton(
-              tooltip: 'Respaldar datos SQLite en MySQL',
+              tooltip: 'Guardar copia de seguridad',
               onPressed: respaldando ? null : _respaldarEnMysql,
               icon: const Icon(Icons.cloud_upload_outlined)),
           IconButton(tooltip: 'Actualizar', onPressed: cargando ? null : cargar,
@@ -1921,7 +1919,7 @@ class _AdminMobileDashboardScreenState
     ];
     if (vista == 'comprobantes') return [
       encabezado('Comprobantes',
-          'Boletas y facturas de demostración. No equivale a SUNAT.'),
+          'Comprobantes internos. No reemplazan los documentos de SUNAT.'),
       botonAgregar('Emitir comprobante', emitirComprobante),
       for (final p in items) registro(
         p['tipo_comprobante'].toString() +
