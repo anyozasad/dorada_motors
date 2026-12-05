@@ -429,7 +429,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:430),
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,
               children:[
-                Container(
+                Center(child: Container(
                   width: 78, height: 78,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
@@ -441,7 +441,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                         : Icons.account_circle_outlined,
                     size: 42, color: const Color(0xFFC94E17),
                   ),
-                ),
+                )),
                 const SizedBox(height:18),
                 Text(nuevo ? 'Crea tu cuenta' : 'Bienvenido de nuevo',
                   textAlign:TextAlign.center,
@@ -458,15 +458,19 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 if (nuevo)...[
                   TextField(controller:nombre,
                     decoration:const InputDecoration(labelText:'Nombres')),
+                  const SizedBox(height:12),
                   TextField(controller:apellido,
                     decoration:const InputDecoration(labelText:'Apellidos')),
+                  const SizedBox(height:12),
                   TextField(controller:telefono,
                     keyboardType:TextInputType.phone,
                     decoration:const InputDecoration(labelText:'Teléfono')),
                 ],
+                if (nuevo) const SizedBox(height:12),
                 TextField(controller:correo,
                   keyboardType:TextInputType.emailAddress,
                   decoration:const InputDecoration(labelText:'Correo')),
+                const SizedBox(height:12),
                 TextField(controller:clave,obscureText:true,
                   decoration:const InputDecoration(
                     labelText:'Contraseña (mínimo 8 caracteres)')),
