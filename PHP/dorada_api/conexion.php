@@ -51,7 +51,7 @@ try {
     http_response_code(503);
     echo json_encode([
         "estado" => false,
-        "mensaje" => "MySQL no responde. Enciende MySQL desde XAMPP y vuelve a intentar."
+        "mensaje" => "MySQL no responde. Comprueba la conexión y disponibilidad del servidor de base de datos."
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -62,7 +62,7 @@ if ($conexion->connect_error) {
 
     echo json_encode([
         "estado" => false,
-        "mensaje" => "No se pudo conectar con MySQL. Verifica que MySQL esté encendido en XAMPP."
+        "mensaje" => "No se pudo conectar con MySQL. Revisa la configuración del servidor y sus credenciales."
     ], JSON_UNESCAPED_UNICODE);
 
     exit;
