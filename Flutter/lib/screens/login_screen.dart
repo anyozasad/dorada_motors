@@ -179,14 +179,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
       final datosUsuario = response['usuario'];
       if (response['estado'] != true || datosUsuario is! Map) {
-        throw StateError('No se pudo verificar la cuenta en MySQL.');
+        throw StateError('No se pudo verificar tu cuenta. Inténtalo nuevamente.');
       }
       final usuario = Map<String, dynamic>.from(datosUsuario);
       final id = int.tryParse(usuario['id_usuario']?.toString() ?? '') ?? 0;
       final token = response['token']?.toString() ?? '';
       if (id <= 0 || token.isEmpty) {
         throw StateError('Inicio de sesión incompleto. '
-            'Verifica la conexión con PHP/MySQL.');
+            'Inténtalo nuevamente o solicita ayuda al administrador.');
       }
       final nombre = [
         usuario['nombres']?.toString() ?? '',
@@ -351,7 +351,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ApiService.configurarServidor(anterior);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No conecta con la API: ${e.toString().replaceFirst('Exception: ', '')}')),
+        SnackBar(content: Text('No se pudo vincular la cuenta: ${e.toString().replaceFirst('Exception: ', '')}')),
       );
     }
   }
