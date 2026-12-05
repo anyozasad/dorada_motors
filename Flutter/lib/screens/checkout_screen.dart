@@ -250,7 +250,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ) ??
             -1;
         if (costoActual < 0) {
-          throw Exception('No se pudo validar el delivery en MySQL.');
+          throw Exception('No se pudo verificar el costo de entrega.');
         }
         if ((costoActual - _costoDeliveryServidor).abs() >= 0.01) {
           if (mounted) setState(() => _costoDeliveryServidor = costoActual);
@@ -374,7 +374,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'El pedido ${order.id} se guardó correctamente en MySQL.',
+                'Pedido ${order.id} registrado correctamente.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: AppColors.muted),
               ),
@@ -614,7 +614,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     if (!_costoDeliveryCargado) ...[
                       const SizedBox(height: 9),
                       const Text(
-                        'Consultando los medios de pago habilitados en PHP...',
+                        'Consultando los medios de pago disponibles...',
                         style: TextStyle(color: AppColors.muted, fontSize: 11),
                       ),
                     ],
