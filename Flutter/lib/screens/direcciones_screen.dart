@@ -164,8 +164,8 @@ class _DireccionesScreenState extends State<DireccionesScreen> {
             'referencia': referenciaEditada.trim(),
           },
         );
-        _mensaje(guardada ? 'Dirección guardada en MySQL.'
-            : 'Dirección guardada en SQLite. Pendiente de sincronizar.');
+        _mensaje(guardada ? 'Dirección guardada correctamente.'
+            : 'Dirección guardada. Actualización pendiente.');
         await _cargar();
       } catch (e) {
         _mensaje(e.toString().replaceFirst('Exception: ', ''));
@@ -202,8 +202,8 @@ class _DireccionesScreenState extends State<DireccionesScreen> {
           clave: 'direccion_$id',
           datos: {'id_direccion': id},
         );
-        _mensaje(eliminado ? 'Dirección eliminada en MySQL.'
-            : 'Eliminación guardada en SQLite. Se aplicará al reconectar.');
+        _mensaje(eliminado ? 'Dirección eliminada correctamente.'
+            : 'Solicitud de eliminación guardada. Actualización pendiente.');
       }
       await _cargar();
     } catch (e) {
