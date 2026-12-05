@@ -4120,7 +4120,7 @@ async function actualizarDashboardEnVivo(manual=false){
  }catch(e){
   const estado=document.getElementById('liveStatus');
   if(estado){
-   estado.textContent='● Sin conexión en vivo';
+   estado.textContent='● Actualización pendiente';
    estado.style.opacity='.65';
   }
  }finally{
