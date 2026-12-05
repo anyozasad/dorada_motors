@@ -148,8 +148,8 @@ class _SoporteScreenState extends State<SoporteScreen> {
           datos: {'asunto': asunto.text, 'mensaje': mensaje.text},
         );
         _mensaje(enviada
-            ? 'Solicitud registrada en MySQL. Puedes ver aquí la respuesta.'
-            : 'Consulta guardada en SQLite del celular. '
+            ? 'Solicitud registrada. Puedes consultar aquí la respuesta.'
+            : 'Consulta guardada. '
               'Se enviará cuando vuelva la conexión.');
         await _actualizar();
       } catch (e) {
