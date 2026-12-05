@@ -1310,14 +1310,17 @@ class _AdminMobileDashboardScreenState
               child: RefreshIndicator(onRefresh: cargar,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 36),
+                  padding: EdgeInsets.fromLTRB(14, 8, 14, vista == 'productos' ? 100 : 36),
                   children: [
                     if (datos['items'] is List && vista != 'resumen' && vista != 'mas')
                       Padding(padding: const EdgeInsets.only(bottom: 16), child: TextFormField(
                         initialValue: filtroRegistros,
-                        decoration: const InputDecoration(hintText: 'Buscar registros', prefixIcon: Icon(Icons.search_rounded)),
+                        decoration: InputDecoration(hintText: 'Buscar en '+titulo(vista).toLowerCase(), prefixIcon: const Icon(Icons.search_rounded)),
+
                         onChanged: (v) => setState(() => filtroRegistros = v),
                       )),
+                    if (filtroRegistros.trim().isNotEmpty && items.isEmpty && datos['items'] is List)
+                      const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('No se encontraron coincidencias. Prueba otra búsqueda.', style: TextStyle(color: AppColors.muted))),
                     ...contenido(),
                   ],
                 )))),
@@ -1326,7 +1329,7 @@ class _AdminMobileDashboardScreenState
               error == null && !cargando
           ? FloatingActionButton.extended(
               onPressed: guardando ? null : () => editarProducto(),
-              icon: const Icon(Icons.add), label: const Text('Producto'))
+              icon: const Icon(Icons.add), label: const Text('Nuevo producto'))
           : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: menu.indexOf(seleccion),
@@ -1341,7 +1344,7 @@ class _AdminMobileDashboardScreenState
           if (permitido('pagos')) const NavigationDestination(
               icon: Icon(Icons.payments_outlined), label: 'Pagos'),
           const NavigationDestination(icon: Icon(Icons.apps_outlined),
-              label: 'Más'),
+              label: 'Gestión'),
         ]),
     );
   }
@@ -1517,35 +1520,29 @@ class _AdminMobileDashboardScreenState
 
   List<Widget> contenido() {
     if (vista == 'mas') return [
-      encabezado('Opciones de administrador',
-          widget.modoLocal
-            ? 'Administra productos, operaciones y clientes.'
-            : 'Administra productos, operaciones y clientes.'),
-      if (permitido('productos')) modulo('Categorías',
-          'Agregar, editar o eliminar', Icons.category_outlined, 'categorias'),
-      if (permitido('productos')) modulo('Marcas',
-          'Agregar, editar o eliminar', Icons.sell_outlined, 'marcas'),
-      if (permitido('clientes')) modulo('Clientes',
-          'Cuentas y estados', Icons.people_outline, 'clientes'),
-      if (!widget.modoLocal && permitido('clientes')) modulo('Soporte',
-          'Consultas de clientes', Icons.support_agent_outlined, 'soporte'),
-      if (permitido('inventario')) modulo('Kardex',
-          'Movimientos de stock', Icons.warehouse_outlined, 'inventario'),
-      if (permitido('inventario')) modulo('Compras',
-          'Historial de proveedores', Icons.shopping_cart_outlined, 'compras'),
-      if (permitido('proveedores')) modulo('Proveedores',
-          'Gestionar proveedores', Icons.local_shipping_outlined, 'proveedores'),
-      if (permitido('pagos')) modulo('Comprobantes',
-          'Boletas y facturas',
-          Icons.description_outlined, 'comprobantes'),
-      if (permitido('reportes')) modulo('Reportes',
-          'Ventas y más vendidos', Icons.bar_chart, 'reportes'),
-      if (!widget.modoLocal && rol == 'Administrador') modulo('Personal',
-          'Cuentas, roles y permisos', Icons.manage_accounts_outlined,
-          'personal'),
-      if (rol == 'Administrador') modulo('Configuración',
-          'Datos de empresa y delivery', Icons.settings_outlined,
-          'configuracion'),
+      encabezado('Menú de gestión', 'Elige qué deseas administrar.'),
+      if (permitido('productos') || permitido('inventario') || permitido('proveedores')) ...[
+        encabezado('Catálogo e inventario', 'Organiza los repuestos y las existencias.'),
+        if (permitido('productos')) modulo('Categorías', 'Crear o editar tipos de repuestos', Icons.category_outlined, 'categorias'),
+        if (permitido('productos')) modulo('Marcas', 'Administrar marcas de productos', Icons.sell_outlined, 'marcas'),
+        if (permitido('inventario')) modulo('Movimientos de stock', 'Consultar entradas y salidas (kardex)', Icons.warehouse_outlined, 'inventario'),
+        if (permitido('inventario')) modulo('Compras a proveedores', 'Registrar y consultar compras', Icons.shopping_cart_outlined, 'compras'),
+        if (permitido('proveedores')) modulo('Proveedores', 'Administrar datos de proveedores', Icons.local_shipping_outlined, 'proveedores'),
+        const SizedBox(height: 12),
+      ],
+      if (permitido('clientes') || permitido('pagos') || permitido('reportes')) ...[
+        encabezado('Ventas y clientes', 'Consulta y gestiona la actividad comercial.'),
+        if (permitido('clientes')) modulo('Clientes', 'Editar datos, cuentas y direcciones', Icons.people_outline, 'clientes'),
+        if (!widget.modoLocal && permitido('clientes')) modulo('Soporte', 'Responder consultas de clientes', Icons.support_agent_outlined, 'soporte'),
+        if (permitido('pagos')) modulo('Comprobantes', 'Consultar boletas y facturas', Icons.description_outlined, 'comprobantes'),
+        if (permitido('reportes')) modulo('Reportes', 'Consultar ventas y productos más vendidos', Icons.bar_chart, 'reportes'),
+        const SizedBox(height: 12),
+      ],
+      if (rol == 'Administrador') ...[
+        encabezado('Administración', 'Datos y ajustes de la empresa.'),
+        if (!widget.modoLocal) modulo('Personal', 'Administrar cuentas, roles y permisos', Icons.manage_accounts_outlined, 'personal'),
+        modulo('Configuración', 'Datos de empresa y delivery', Icons.settings_outlined, 'configuracion'),
+      ],
     ];
     if (vista == 'resumen') {
       final r = datos['resumen'] is Map
