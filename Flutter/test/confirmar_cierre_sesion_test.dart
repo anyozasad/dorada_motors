@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/widgets/confirmar_cierre_sesion.dart';
+import 'package:dorada_motors/widgets/confirmar_cierre_sesion.dart';
 
 void main() {
   testWidgets('Cancelar conserva la sesión; confirmar permite cerrarla',
