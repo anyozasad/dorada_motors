@@ -21,6 +21,7 @@ import '../theme/app_theme.dart';
 import '../widgets/ui_motion.dart';
 import '../widgets/confirmar_cierre_sesion.dart';
 import '../widgets/product_image.dart';
+import '../widgets/dashboard_graficas.dart';
 import 'admin_mobile_forms.dart';
 import 'admin_mobile_purchase_form.dart';
 import 'admin_mobile_order_form.dart';
@@ -272,13 +273,14 @@ class _AdminMobileDashboardScreenState
   String? respaldoEstado;
   String? error;
   int _versionCarga = 0;
+  String periodoGraficas = 'semana';
 
   Future<Map<String, dynamic>> consultar(String vista,
       {Map<String, String> parametros = const {}}) async {
     if (widget.modoLocal) {
       return AdminOfflineRepository.consultar(vista,
         id: int.tryParse(parametros['id_usuario'] ??
-            parametros['id_pedido'] ?? ''));
+            parametros['id_pedido'] ?? ''), periodo: parametros['periodo']);
     }
     return AdminMobileApi.consultar(vista, parametros: parametros);
   }
@@ -337,7 +339,16 @@ class _AdminMobileDashboardScreenState
     try {
       final r = await consultar(modulo,
           parametros: modulo == 'direcciones' && clienteDirecciones != null
-              ? {'id_usuario': clienteDirecciones.toString()} : const {});
+              ? {'id_usuario': clienteDirecciones.toString()}
+              : modulo == 'reportes' ? {'periodo': periodoGraficas} : const {});
+      if (modulo == 'resumen' && permitido('reportes')) {
+        try {
+          r['analitica'] = await consultar('reportes',
+              parametros: {'periodo': periodoGraficas});
+        } catch (_) {
+          r['error_analitica'] = true;
+        }
+      }
       if (!mounted || version != _versionCarga) return;
       setState(() { datos = r; cargando = false; });
     } catch (e) {
@@ -1416,54 +1427,18 @@ class _AdminMobileDashboardScreenState
     ])));
   }
 
-  Widget graficaVentas(List<Map<String,dynamic>> puntos) {
-    if (puntos.isEmpty) return const SizedBox.shrink();
-    final importes=puntos.map((p)=>double.tryParse(
-      p['ventas']?.toString()??'')??0.0).toList();
-    final maximo=importes.fold<double>(1,(a,b)=>b>a?b:a);
-    return Card(child:Padding(padding:const EdgeInsets.all(12),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        const Text('Ventas por día (S/)',
-          style:TextStyle(fontSize:19,fontWeight:FontWeight.w900)),
-        const SizedBox(height:5),
-        const Text('Mantén pulsada una barra para ver el importe exacto.', style: TextStyle(fontSize:12,color:AppColors.muted)),
-        const SizedBox(height:10),
-        SizedBox(height:148,child:ListView(
-          scrollDirection:Axis.horizontal,children:[
-          for(var i=0;i<puntos.length;i++)
-            Padding(padding:const EdgeInsets.only(right:12),
-              child:SizedBox(width:64,child:Column(
-                mainAxisAlignment:MainAxisAlignment.end,children:[
-                  Text('S/ '+importes[i].toStringAsFixed(0),
-                    style:const TextStyle(fontSize:11),
-                    maxLines:1,overflow:TextOverflow.ellipsis),
-                  const SizedBox(height:4),
-                  Tooltip(
-                    message: puntos[i]['fecha'].toString() +
-                        ' · S/ ' + importes[i].toStringAsFixed(2),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(begin: 0,
-                        end: 82.0*(importes[i]/maximo).clamp(0.04,1.0).toDouble()),
-                      duration: Duration(milliseconds:
-                        MediaQuery.of(context).disableAnimations ? 0 : 650),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, height, child) => Container(
-                        width: 34, height: height,
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(colors: [
-                            AppColors.gold, AppColors.goldDark],
-                            begin: Alignment.topCenter, end: Alignment.bottomCenter),
-                          borderRadius: BorderRadius.vertical(top: Radius.circular(7)))),
-                    ),
-                  ),
-                  const SizedBox(height:5),
-                  Text(puntos[i]['fecha'].toString().length>=10
-                    ? puntos[i]['fecha'].toString().substring(5,10)
-                    : puntos[i]['fecha'].toString(),
-                    style:const TextStyle(fontSize:11)),
-                ]))),
-        ])),
-      ])));
+  Widget analisis(Map<String,dynamic> datosReporte, {bool error = false}) {
+    return DashboardGraficas(
+      datos: datosReporte,
+      periodo: periodoGraficas,
+      error: error,
+      onPeriodo: (v) {
+        if (v == periodoGraficas || guardando) return;
+        setState(() => periodoGraficas = v);
+        cargar();
+      },
+      onActualizar: cargar,
+    );
   }
 
   Widget registro(String heading, String detalle, IconData icon,
@@ -1599,6 +1574,11 @@ class _AdminMobileDashboardScreenState
           ]);
         }),
         const SizedBox(height: 20),
+        if (permitido('reportes')) analisis(
+          datos['analitica'] is Map ? Map<String,dynamic>.from(datos['analitica'] as Map) : {},
+          error: datos['error_analitica'] == true,
+        ),
+        const SizedBox(height: 12),
         estadoOperaciones(r),
         const SizedBox(height: 12),
         encabezado('Accesos de trabajo', 'Gestiona las operaciones de la tienda.'),
@@ -1911,22 +1891,9 @@ class _AdminMobileDashboardScreenState
       ];
     }
     if (vista == 'reportes') {
-      final diario = ((datos['diario'] as List?) ?? const []).whereType<Map>();
-      final top = ((datos['top'] as List?) ?? const []).whereType<Map>();
       return [
-        encabezado('Ventas', 'Pedidos no cancelados de esta base de datos.'),
-        if (diario.isNotEmpty) graficaVentas(
-          diario.map((p)=>Map<String,dynamic>.from(p)).toList()),
-        for (final p in diario) registro(p['fecha'].toString(),
-            p['pedidos'].toString() + ' pedidos', Icons.calendar_month,
-            cifra: 'S/ ' + p['ventas'].toString()),
-        if (diario.isEmpty) const Text('Sin ventas recientes.'),
-        const SizedBox(height: 18),
-        encabezado('Productos más vendidos', 'Cantidad e importe.'),
-        for (final p in top) registro(p['nombre_producto'].toString(),
-            p['cantidad'].toString() + ' unidades', Icons.trending_up,
-            cifra: 'S/ ' + p['importe'].toString()),
-        if (top.isEmpty) const Text('No hay ventas de productos.'),
+        encabezado('Reportes y análisis', 'Consulta ventas, cobros y productos del periodo seleccionado.'),
+        analisis(datos),
       ];
     }
     return [const Text('Sección no disponible')];

@@ -2160,6 +2160,17 @@ $stmt->bind_param("ss",$reporteDesde,$reporteHasta);
 $stmt->execute();
 $reporteTopProductos = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
+// Gráfica de reportes: mismo periodo y mismos pedidos válidos que las métricas.
+$agruparMes = (strtotime($reporteHasta)-strtotime($reporteDesde)) > 45*86400;
+$agrupacion = $agruparMes ? "DATE_FORMAT(fecha_pedido,'%Y-%m-01')" : "DATE(fecha_pedido)";
+$stmt = $conexion->prepare("SELECT $agrupacion AS fecha, ROUND(SUM(total),2) AS total
+    FROM pedido WHERE DATE(fecha_pedido) BETWEEN ? AND ?
+    AND LOWER(estado_pedido)<>'cancelado' GROUP BY $agrupacion ORDER BY fecha");
+$stmt->bind_param("ss",$reporteDesde,$reporteHasta);
+$stmt->execute();
+$reporteSerie = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$reporteMax = max(1,...array_map(static fn($x)=>(float)$x['total'],$reporteSerie));
+
 $productoEditar = null;
 if (isset($_GET["editar"])) {
     $idEditar = (int)$_GET["editar"];
@@ -2790,17 +2801,19 @@ select:focus-visible,textarea:focus-visible{
 <section class="grid-main">
  <article class="card">
   <div class="card-head"><h2>Ventas de los últimos 7 días</h2><span class="badge">Últimos 7 días</span></div>
+  <p class="chart-readout" aria-live="polite">Selecciona una barra para ver el importe exacto.</p>
   <div class="chart" id="chartVentas7">
-   <?php foreach($ventas7 as $dato): $altura=$dato["total"]>0?max(8,($dato["total"]/$maxVenta)*88):4; ?>
-   <div class="chart-item"><div class="bar" style="height:<?= number_format($altura,1,'.','') ?>%"><div class="bar-tip">S/ <?= number_format($dato["total"],2) ?></div></div><div class="day"><?= h($dato["dia"]) ?></div></div>
+   <?php foreach($ventas7 as $dato): $altura=($dato["total"]/$maxVenta)*100; ?>
+   <button type="button" class="chart-item chart-target" aria-label="<?= h($dato["fecha"]) ?>: S/ <?= number_format($dato["total"],2) ?>" data-chart-detail="<?= h($dato["fecha"]) ?> · S/ <?= number_format($dato["total"],2) ?>"><span class="bar-area"><span class="bar" style="height:<?= number_format($altura,1,'.','') ?>%"></span></span><span class="day"><?= h(date('d/m',strtotime($dato["fecha"]))) ?></span></button>
    <?php endforeach; ?>
   </div>
  </article>
  <article class="card">
   <div class="card-head"><h2>Tendencia de pedidos</h2><span class="badge" id="pedidosPendientesBadge"><?= $pedidosPendientes ?> por atender</span></div>
+  <p class="chart-readout" aria-live="polite">Selecciona una barra para ver la cantidad exacta.</p>
   <div class="chart line-bars" id="chartPedidos7">
-   <?php foreach($pedidos7 as $dato): $altura=$dato["total"]>0?max(8,($dato["total"]/$maxPedidos)*88):4; ?>
-   <div class="chart-item"><div class="bar order-bar" style="height:<?= number_format($altura,1,'.','') ?>%"><div class="bar-tip"><?= (int)$dato["total"] ?> pedido(s)</div></div><div class="day"><?= h($dato["dia"]) ?></div></div>
+   <?php foreach($pedidos7 as $dato): $altura=($dato["total"]/$maxPedidos)*100; ?>
+   <button type="button" class="chart-item chart-target" aria-label="<?= h($dato["fecha"]) ?>: <?= (int)$dato["total"] ?> pedidos" data-chart-detail="<?= h($dato["fecha"]) ?> · <?= (int)$dato["total"] ?> pedidos"><span class="bar-area"><span class="bar order-bar" style="height:<?= number_format($altura,1,'.','') ?>%"></span></span><span class="day"><?= h(date('d/m',strtotime($dato["fecha"]))) ?></span></button>
    <?php endforeach; ?>
   </div>
  </article>
@@ -3306,6 +3319,12 @@ select:focus-visible,textarea:focus-visible{
   <div class="field"><label>DESDE</label><input type="date" name="desde" value="<?= h($reporteDesde) ?>"></div>
   <div class="field"><label>HASTA</label><input type="date" name="hasta" value="<?= h($reporteHasta) ?>"></div>
   <button class="btn btn-primary">Aplicar periodo</button>
+  <div class="section-actions">
+   <a class="btn btn-light" href="?desde=<?= date('Y-m-d') ?>&amp;hasta=<?= date('Y-m-d') ?>#reportes">Hoy</a>
+   <a class="btn btn-light" href="?desde=<?= date('Y-m-d',strtotime('-6 days')) ?>&amp;hasta=<?= date('Y-m-d') ?>#reportes">7 días</a>
+   <a class="btn btn-light" href="?desde=<?= date('Y-m-01') ?>&amp;hasta=<?= date('Y-m-d') ?>#reportes">Mes</a>
+   <a class="btn btn-light" href="?desde=<?= date('Y-01-01') ?>&amp;hasta=<?= date('Y-m-d') ?>#reportes">Año</a>
+  </div>
  </form>
 
  <div class="stats-row report-stats">
@@ -3317,6 +3336,15 @@ select:focus-visible,textarea:focus-visible{
   <div class="mini-stat"><small>COMPRAS ACUMULADAS</small><strong>S/ <?= number_format($totalCompras,2) ?></strong></div>
  </div>
 
+ <article class="card">
+  <div class="card-head"><h2>Ventas del periodo</h2><span class="badge"><?= $agruparMes ? 'Por mes' : 'Por día' ?></span></div>
+  <p class="chart-readout" aria-live="polite"><?= $reporteSerie ? 'Selecciona una barra para consultar el importe.' : 'No hay ventas registradas en el periodo.' ?></p>
+  <div class="chart chart-report" aria-label="Ventas no canceladas">
+   <?php foreach($reporteSerie as $dato): $altura=100*(float)$dato['total']/$reporteMax; ?>
+   <button type="button" class="chart-item chart-target" data-chart-detail="<?= h($dato['fecha']) ?> · S/ <?= number_format((float)$dato['total'],2) ?>" aria-label="<?= h($dato['fecha']) ?>: S/ <?= number_format((float)$dato['total'],2) ?>"><span class="bar-area"><span class="bar" style="height:<?= number_format($altura,1,'.','') ?>%"></span></span><span class="day"><?= h(date($agruparMes?'m/Y':'d/m',strtotime($dato['fecha']))) ?></span></button>
+   <?php endforeach; ?>
+  </div>
+ </article>
  <div class="two-col report-grid">
   <div class="table-wrap"><table id="tablaReporteProductos"><thead><tr><th>Producto</th><th>Unidades</th><th>Importe</th></tr></thead><tbody>
    <?php if(!$reporteTopProductos): ?><tr><td colspan="3" class="empty-cell">No hay ventas en el periodo.</td></tr><?php else: foreach($reporteTopProductos as $rp): ?><tr><td><strong><?= h($rp["nombre_producto"]) ?></strong></td><td><?= (int)$rp["unidades"] ?></td><td class="price">S/ <?= number_format((float)$rp["importe"],2) ?></td></tr><?php endforeach; endif; ?>
@@ -3878,16 +3906,44 @@ function moneda(valor){
  return 'S/ '+Number(valor||0).toFixed(2);
 }
 
+function mostrarDetalleGrafica(boton){
+ const chart=boton.closest('.chart');
+ const salida=chart?.previousElementSibling;
+ if(!salida?.classList.contains('chart-readout')) return;
+ chart.querySelectorAll('.chart-target').forEach(x=>x.classList.toggle('selected',x===boton));
+ salida.textContent=boton.dataset.chartDetail || '';
+}
+document.addEventListener('click',e=>{
+ const boton=e.target.closest('.chart-target');
+ if(boton) mostrarDetalleGrafica(boton);
+});
+document.addEventListener('pointerover',e=>{
+ const boton=e.target.closest('.chart-target');
+ if(boton && e.pointerType==='mouse') mostrarDetalleGrafica(boton);
+});
+document.addEventListener('focusin',e=>{
+ const boton=e.target.closest('.chart-target');
+ if(boton) mostrarDetalleGrafica(boton);
+});
 function renderSerieBarras(id,datos,claseBarra='',esMoneda=false){
  const cont=document.getElementById(id);
  if(!cont || !Array.isArray(datos)) return;
+ const seleccionado=cont.querySelector('.selected')?.dataset.fecha;
  const max=Math.max(1,...datos.map(x=>Number(x.total||0)));
- cont.innerHTML=datos.map(d=>{
-  const total=Number(d.total||0);
-  const altura=total>0?Math.max(8,(total/max)*88):4;
+ const nuevo=datos.map(d=>{
+  const total=Math.max(0,Number(d.total||0));
+  const altura=(total/max)*100;
+  const fecha=String(d.fecha||d.dia||'');
   const tip=esMoneda?moneda(total):Math.round(total)+' pedido(s)';
-  return '<div class="chart-item"><div class="bar '+claseBarra+'" style="height:'+altura.toFixed(1)+'%"><div class="bar-tip">'+escaparHTML(tip)+'</div></div><div class="day">'+escaparHTML(d.dia||'')+'</div></div>';
+  const detalle=escaparHTML(fecha+' · '+tip);
+  return '<button type="button" class="chart-item chart-target'+(fecha===seleccionado?' selected':'')+'" data-fecha="'+escaparHTML(fecha)+'" data-chart-detail="'+detalle+'" aria-label="'+detalle+'"><span class="bar-area"><span class="bar '+claseBarra+'" style="height:'+altura.toFixed(2)+'%"></span></span><span class="day">'+escaparHTML(d.dia||'')+'</span></button>';
  }).join('');
+ if(cont.innerHTML!==nuevo) {
+  if(cont.contains(document.activeElement)) return;
+  cont.innerHTML=nuevo;
+ }
+ const activo=cont.querySelector('.selected');
+ if(activo) mostrarDetalleGrafica(activo);
 }
 
 function renderPedidosRecientes(datos){

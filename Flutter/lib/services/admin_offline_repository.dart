@@ -330,7 +330,7 @@ class AdminOfflineRepository {
   }
 
   static Future<Map<String, dynamic>> consultar(String vista,
-      {int? id}) async {
+      {int? id, String? periodo}) async {
     final base = await estado();
     final productos = _filas(base, 'productos')
         .where((p) => p['archivado'] != true).toList();
@@ -382,14 +382,16 @@ class AdminOfflineRepository {
     if (vista == 'resumen') {
       final ventas = pedidos.where((p) => p['estado_pedido'] != 'Cancelado')
           .fold<double>(0, (a, p) => a + _decimal(p['total']));
-      final cobrado = pagos.where((p) => p['estado_pago'] == 'Pagado')
+      final idsActivos = pedidos.where((p) => p['estado_pedido'] != 'Cancelado')
+          .map((p) => _entero(p['id_pedido'])).toSet();
+      final cobrado = pagos.where((p) => p['estado_pago'] == 'Pagado' && idsActivos.contains(_entero(p['id_pedido'])))
           .fold<double>(0, (a, p) => a + _decimal(p['monto']));
       return {'estado': true, 'resumen': {
         'productos': productos.length,
         'clientes': clientes.length,
         'pedidos': pedidos.length,
         'pendientes': pedidos.where((p) =>
-            p['estado_pedido'] == 'Pendiente').length,
+            ['Pendiente','Procesando'].contains(p['estado_pedido'])).length,
         'stock_bajo': productos.where((p) =>
             _entero(p['stock']) <= _entero(p['stock_minimo'])).length,
         'ventas': double.parse(ventas.toStringAsFixed(2)),
@@ -420,19 +422,42 @@ class AdminOfflineRepository {
     }
     if (vista == 'reportes') {
       final diario = <String, Map<String, dynamic>>{};
-      for (final p in pedidos) {
-        if (p['estado_pedido'] == 'Cancelado') continue;
+      final hoy = DateTime.now();
+      final dia = DateTime(hoy.year,hoy.month,hoy.day);
+      final inicio = switch (periodo) {
+        'hoy' => dia,
+        'semana' => DateTime(dia.year,dia.month,dia.day-6),
+        'mes' => DateTime(dia.year,dia.month),
+        'anio' => DateTime(dia.year),
+        _ => DateTime(1900),
+      };
+      bool enPeriodo(Object? valor) {
+        final fecha = DateTime.tryParse(valor?.toString() ?? '');
+        if (fecha == null) return false;
+        final f = DateTime(fecha.year,fecha.month,fecha.day);
+        return !f.isBefore(inicio) && !f.isAfter(dia);
+      }
+      final validos = pedidos.where((p) => p['estado_pedido'] != 'Cancelado' &&
+          enPeriodo(p['fecha_pedido'])).toList();
+      for (final p in validos) {
         final fecha = p['fecha_pedido'].toString().substring(0, 10);
         diario.putIfAbsent(fecha, () =>
-          {'fecha': fecha, 'pedidos': 0, 'ventas': 0.0});
+          {'fecha': fecha, 'pedidos': 0, 'ventas': 0.0, 'cobros': 0.0});
         diario[fecha]!['pedidos'] = (diario[fecha]!['pedidos'] as int) + 1;
         diario[fecha]!['ventas'] = (diario[fecha]!['ventas'] as double)
             + _decimal(p['total']);
       }
+      final idsActivos = pedidos.where((p) => p['estado_pedido'] != 'Cancelado')
+          .map((p) => _entero(p['id_pedido'])).toSet();
+      for (final p in pagos) {
+        if (p['estado_pago'] != 'Pagado' || !idsActivos.contains(_entero(p['id_pedido'])) ||
+            !enPeriodo(p['fecha_pago'])) continue;
+        final fecha = p['fecha_pago'].toString().substring(0,10);
+        diario.putIfAbsent(fecha, () => {'fecha':fecha,'pedidos':0,'ventas':0.0,'cobros':0.0});
+        diario[fecha]!['cobros'] = (diario[fecha]!['cobros'] as double) + _decimal(p['monto']);
+      }
       final acumulados = <int, Map<String, dynamic>>{};
-      final idsValidos = pedidos.where(
-        (p) => p['estado_pedido'] != 'Cancelado')
-        .map((p) => _entero(p['id_pedido'])).toSet();
+      final idsValidos = validos.map((p) => _entero(p['id_pedido'])).toSet();
       for (final linea in _filas(base, 'detalle_pedido')) {
         if (!idsValidos.contains(_entero(linea['id_pedido']))) continue;
         final idProd = _entero(linea['id_producto']);
@@ -448,7 +473,11 @@ class AdminOfflineRepository {
       final top = acumulados.values.toList()
         ..sort((a,b) => (b['cantidad'] as int)
             .compareTo(a['cantidad'] as int));
-      return {'estado': true, 'diario': diario.values.toList(),
+      final ordenados = diario.values.toList()
+        ..sort((a,b) => a['fecha'].toString().compareTo(b['fecha'].toString()));
+      return {'estado': true, 'diario': ordenados,
+        'desde': inicio.toIso8601String().substring(0,10),
+        'hasta': dia.toIso8601String().substring(0,10),
         'top': top.take(10).toList()};
     }
     final tabla = switch (vista) {

@@ -204,6 +204,7 @@ try {
         "SELECT DATE(fecha_pedido) AS fecha, COUNT(*) AS total
          FROM pedido
          WHERE fecha_pedido >= CURDATE() - INTERVAL 6 DAY
+           AND LOWER(estado_pedido)<>'cancelado'
          GROUP BY DATE(fecha_pedido)
          ORDER BY fecha",
         "total"

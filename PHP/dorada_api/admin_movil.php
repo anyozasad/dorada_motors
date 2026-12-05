@@ -164,7 +164,7 @@ try {
                     (SELECT COUNT(*) FROM pedido WHERE estado_pedido IN ('Pendiente','Procesando')) pendientes,
                     (SELECT COUNT(*) FROM producto WHERE stock<=stock_minimo) stock_bajo,
                     (SELECT COALESCE(SUM(total),0) FROM pedido WHERE estado_pedido<>'Cancelado') ventas,
-                    (SELECT COALESCE(SUM(monto),0) FROM pago WHERE estado_pago='Pagado') cobrado")->fetch_assoc();
+                    (SELECT COALESCE(SUM(pg.monto),0) FROM pago pg JOIN pedido pe ON pe.id_pedido=pg.id_pedido WHERE pg.estado_pago='Pagado' AND LOWER(pe.estado_pedido)<>'cancelado') cobrado")->fetch_assoc();
                 movilResponder(['estado'=>true,'usuario'=>$u,'resumen'=>$cuentas,
                     'ultimos_pedidos'=>movilFilas($conexion,"SELECT p.id_pedido,p.estado_pedido,p.total,
                      p.fecha_pedido,u.nombres,u.apellidos
@@ -209,17 +209,39 @@ try {
                     razon_social,ruc,telefono,correo,direccion,estado
                     FROM proveedor ORDER BY id_proveedor DESC LIMIT 200")]);
             case 'reportes':
-                movilResponder(['estado'=>true,
-                    'diario'=>movilFilas($conexion,"SELECT DATE(fecha_pedido) fecha,
-                      COUNT(*) pedidos,ROUND(SUM(total),2) ventas FROM pedido
-                      WHERE fecha_pedido>=CURDATE()-INTERVAL 6 DAY
-                        AND estado_pedido<>'Cancelado'
-                      GROUP BY DATE(fecha_pedido) ORDER BY fecha DESC"),
+                $periodo = (string)($_GET['periodo'] ?? 'semana');
+                $inicio = match($periodo) {
+                    'hoy' => 'CURDATE()',
+                    'mes' => "DATE_FORMAT(CURDATE(),'%Y-%m-01')",
+                    'anio' => "MAKEDATE(YEAR(CURDATE()),1)",
+                    default => 'CURDATE()-INTERVAL 6 DAY',
+                };
+                $rango = $conexion->query("SELECT DATE($inicio) desde,CURDATE() hasta")->fetch_assoc();
+                $diario = [];
+                foreach (movilFilas($conexion,"SELECT DATE(fecha_pedido) fecha, COUNT(*) pedidos,
+                    ROUND(SUM(total),2) ventas FROM pedido
+                    WHERE fecha_pedido >= $inicio AND fecha_pedido < CURDATE()+INTERVAL 1 DAY
+                    AND LOWER(estado_pedido)<>'cancelado' GROUP BY DATE(fecha_pedido)") as $fila) {
+                    $diario[$fila['fecha']] = $fila + ['cobros'=>0];
+                }
+                foreach (movilFilas($conexion,"SELECT DATE(pg.fecha_pago) fecha, ROUND(SUM(pg.monto),2) cobros
+                    FROM pago pg JOIN pedido p ON p.id_pedido=pg.id_pedido
+                    WHERE pg.fecha_pago >= $inicio AND pg.fecha_pago < CURDATE()+INTERVAL 1 DAY
+                    AND pg.estado_pago='Pagado' AND LOWER(p.estado_pedido)<>'cancelado'
+                    GROUP BY DATE(pg.fecha_pago)") as $fila) {
+                    $fecha = $fila['fecha'];
+                    if (!isset($diario[$fecha])) $diario[$fecha]=['fecha'=>$fecha,'ventas'=>0,'pedidos'=>0,'cobros'=>0];
+                    $diario[$fecha]['cobros']=$fila['cobros'];
+                }
+                ksort($diario);
+                movilResponder(['estado'=>true,'desde'=>$rango['desde'],'hasta'=>$rango['hasta'],
+                    'diario'=>array_values($diario),
                     'top'=>movilFilas($conexion,"SELECT p.nombre_producto,
                       SUM(d.cantidad) cantidad,ROUND(SUM(d.subtotal),2) importe
                       FROM detalle_pedido d JOIN producto p ON p.id_producto=d.id_producto
                       JOIN pedido pe ON pe.id_pedido=d.id_pedido
-                      WHERE pe.estado_pedido<>'Cancelado'
+                      WHERE LOWER(pe.estado_pedido)<>'cancelado'
+                      AND pe.fecha_pedido >= $inicio AND pe.fecha_pedido < CURDATE()+INTERVAL 1 DAY
                       GROUP BY p.id_producto,p.nombre_producto
                       ORDER BY cantidad DESC LIMIT 10")]);
         }
