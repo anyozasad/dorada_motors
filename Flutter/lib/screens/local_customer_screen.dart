@@ -13,6 +13,7 @@ import '../services/api_server_address.dart';
 import '../services/local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_motion.dart';
+import '../widgets/identidad_tienda.dart';
 import '../widgets/confirmar_cierre_sesion.dart';
 import 'cliente_servicios_screen.dart';
 
@@ -58,6 +59,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   Set<int> favoritos = {};
   bool soloFavoritos = false;
   bool soloDisponibles = false;
+  bool soloOfertas = false;
   String ordenCatalogo = 'Recomendados';
 
   @override
@@ -447,7 +449,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
         pendientesMysql=0;
         telefono.clear();buscar.clear();nuevo=false;
         marcaFiltro='';categoriaFiltro='';portadaActual=0;
-        favoritos={};soloFavoritos=false;soloDisponibles=false;ordenCatalogo='Recomendados';
+        favoritos={};soloFavoritos=false;soloDisponibles=false;soloOfertas=false;ordenCatalogo='Recomendados';
       });
     } finally {
       _cerrandoSesion = false;
@@ -485,13 +487,14 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   Iterable<Map<String,dynamic>> get filtrados {
     final texto = buscar.text.trim().toLowerCase();
     final lista = productos.where((p) {
-      final campos = [p['nombre_producto'], p['nombre_marca'], p['nombre_categoria']].join(' ').toLowerCase();
+      final campos = [p['nombre_producto'], p['nombre_marca'], p['nombre_categoria'],p['compatibilidad'],p['tipo_vehiculo'],p['codigo_barras']].join(' ').toLowerCase();
       final id = int.tryParse(p['id_producto'].toString()) ?? 0;
       return campos.contains(texto) &&
         (marcaFiltro.isEmpty || p['nombre_marca'].toString() == marcaFiltro) &&
         (categoriaFiltro.isEmpty || p['nombre_categoria'].toString() == categoriaFiltro) &&
         (!soloFavoritos || favoritos.contains(id)) &&
-        (!soloDisponibles || stock(p) > 0);
+        (!soloDisponibles || stock(p) > 0) &&
+        (!soloOfertas || precio(p)<(double.tryParse(p['precio'].toString())??0));
     }).toList();
     if (ordenCatalogo == 'Menor precio') lista.sort((a,b) => precio(a).compareTo(precio(b)));
     if (ordenCatalogo == 'Mayor precio') lista.sort((a,b) => precio(b).compareTo(precio(a)));
@@ -521,7 +524,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.gold.withValues(alpha: .08)))),
               Padding(padding: const EdgeInsets.all(18), child: Row(children: [
                 Expanded(flex: 6, child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Text('DORADA MOTORS', style: TextStyle(color: AppColors.gold, fontSize: 10, letterSpacing: 1.6, fontWeight: FontWeight.w900)),
+                  Text((datosTienda['nombre_comercial']??'Dorada Motors').toString().toUpperCase(),maxLines:2,overflow:TextOverflow.ellipsis, style: const TextStyle(color: AppColors.gold, fontSize: 10, letterSpacing: 1.6, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 10),
                   Text(producto == null ? 'Equipa tu próxima ruta' : producto['nombre_producto'].toString(),
                     maxLines: 3, overflow: TextOverflow.ellipsis,
@@ -610,7 +613,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
   }
 
   void limpiarFiltros() {
-    setState(() { buscar.clear(); marcaFiltro = ''; categoriaFiltro = ''; soloFavoritos = false; soloDisponibles = false; ordenCatalogo = 'Recomendados'; });
+    setState(() { buscar.clear(); marcaFiltro = ''; categoriaFiltro = ''; soloFavoritos = false; soloDisponibles = false; soloOfertas=false; ordenCatalogo = 'Recomendados'; });
   }
 
   Widget tarjetaCatalogo(Map<String,dynamic> p) {
@@ -943,6 +946,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     showDialog<void>(context: context, builder: (ctx) => AlertDialog(
       title: Text(datosTienda['nombre_comercial']?.toString() ?? 'Dorada Motors'),
       content: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Center(child:IdentidadTienda(config:datosTienda,size:100)),
         const Text('Repuestos para motos y motokar'),
         for (final k in ['telefono', 'direccion'])
           if ((datosTienda[k]?.toString() ?? '').trim().isNotEmpty)
@@ -971,6 +975,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     opcionCuenta(Icons.description_outlined, 'Mis comprobantes', 'Consulta documentos de tus pedidos', trabajando ? null : () => abrirServicio('mis_comprobantes','Mis comprobantes')),
     opcionCuenta(Icons.favorite_border_rounded, 'Mis favoritos', '${favoritos.length} repuestos guardados', () { limpiarFiltros(); setState(() { soloFavoritos = true; tab = 0; }); }),
     opcionCuenta(Icons.receipt_long_outlined, 'Mis pedidos', 'Consulta tus compras y estados', () => setState(() => tab = 2)),
+    Card(child:ListTile(leading:const Icon(Icons.workspace_premium_outlined),title:const Text('Mis compras completadas'),subtitle:Text('${pedidos.where((p)=>p['estado_pedido']=='Completado').length} compras completadas'),onTap:()=>setState(()=>tab=2))),
     const SizedBox(height: 14),
     const Text('Configuración', style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
     const SizedBox(height: 10),
@@ -1093,7 +1098,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     return ProtegerSalidaSesion(
       onSalir: salir,
       child: MediaQuery(data: media.copyWith(disableAnimations: media.disableAnimations || reducirAnimaciones), child: Builder(builder: (context) => Scaffold(
-      appBar:AppBar(title:Text(tab == 3 ? 'Mi cuenta' : 'Dorada Motors'),
+      appBar:AppBar(title:Text(tab == 3 ? 'Mi cuenta' : (datosTienda['nombre_comercial']??'Dorada Motors').toString(),maxLines:1,overflow:TextOverflow.ellipsis),
         actions:[
           IconButton(tooltip:'Notificaciones',onPressed:trabajando ? null : () => abrirServicio('mis_avisos','Notificaciones'), icon:const Icon(Icons.notifications_none_rounded)),
           if (!ApiService.requiereConfigurarServidorEnAndroid)
@@ -1169,6 +1174,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               Wrap(spacing: 8, runSpacing: 6, children: [
                 FilterChip(label: const Text('Favoritos'), avatar: const Icon(Icons.favorite_border, size: 17), selected: soloFavoritos, onSelected: (v) => setState(() => soloFavoritos = v)),
                 FilterChip(label: const Text('Con stock'), selected: soloDisponibles, onSelected: (v) => setState(() => soloDisponibles = v)),
+                FilterChip(label: const Text('Ofertas'), selected: soloOfertas,onSelected:(v)=>setState(()=>soloOfertas=v)),
               ]),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(initialValue: ordenCatalogo, key: ValueKey(ordenCatalogo), isExpanded: true,
@@ -1188,7 +1194,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 children: [for (final p in filtrados) tarjetaCatalogo(p)],
               )),
               if (filtrados.isEmpty) estadoVacio(Icons.search_off_rounded, 'Sin resultados', 'Prueba otro nombre, marca o categoría.'),
-              if (buscar.text.isNotEmpty || marcaFiltro.isNotEmpty || categoriaFiltro.isNotEmpty || soloFavoritos || soloDisponibles || ordenCatalogo != 'Recomendados') TextButton.icon(onPressed: limpiarFiltros, icon: const Icon(Icons.filter_alt_off_outlined), label: const Text('Limpiar filtros')),
+              if (buscar.text.isNotEmpty || marcaFiltro.isNotEmpty || categoriaFiltro.isNotEmpty || soloFavoritos || soloDisponibles || soloOfertas || ordenCatalogo != 'Recomendados') TextButton.icon(onPressed: limpiarFiltros, icon: const Icon(Icons.filter_alt_off_outlined), label: const Text('Limpiar filtros')),
             ],
             1 => [
               _tituloSeccion('Carrito', 'Revisa tus productos antes de realizar el pedido.',

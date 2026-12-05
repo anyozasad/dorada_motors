@@ -16,6 +16,7 @@ import '../services/admin_offline_repository.dart';
 import '../services/admin_local_backup.dart';
 import '../services/archivos_comerciales.dart';
 import '../widgets/escaner_producto.dart';
+import '../widgets/identidad_tienda.dart';
 import '../services/api_server_address.dart';
 import '../services/local_store.dart';
 import '../services/product_image_url.dart';
@@ -1275,7 +1276,7 @@ class _AdminMobileDashboardScreenState
     'personal' => 'Personal', 'direcciones' => 'Direcciones',
     'auditoria' => 'Historial de actividades',
     'caja' => 'Caja', 'finanzas' => 'Finanzas', 'devoluciones' => 'Devoluciones',
-    'garantias' => 'Garantías',
+    'garantias' => 'Garantías', 'clientes_frecuentes' => 'Clientes frecuentes',
     _ => 'Más módulos',
   };
 
@@ -1461,6 +1462,39 @@ class _AdminMobileDashboardScreenState
     if(!mounted||form==null)return;
     if(accion=='caja_cerrar'&&(!await confirmar('El cierre conservará el monto contado y la diferencia. ¿Cerrar esta caja?')||!mounted))return;
     await ejecutar({'accion':accion,...form,if(caja!=null)'id_caja':caja['id_caja']});
+  }
+
+  Future<void> pagarProveedor(Map<String,dynamic> compra) async {
+    if(compra['saldo']==null){
+      if(!await confirmar('Esta compra fue registrada antes del control de pagos. ¿Has verificado que no tuvo abonos anteriores?')||!mounted)return;
+      await ejecutar({'accion':'proveedor_pago_habilitar','id_compra':compra['id_compra'],'sin_abonos_confirmado':true});
+      return;
+    }
+    final saldo=double.tryParse(compra['saldo'].toString())??0;
+    if(saldo<=0){mensajeArchivo('La compra no tiene saldo pendiente');return;}
+    final form=await AdminMobileForm.open(context,title:'Registrar abono a proveedor',fields:const [
+      AdminMobileField('monto','Monto (S/)',requiredValue:true,numeric:true),
+      AdminMobileField('metodo_pago','Método',requiredValue:true,choices:[
+        DropdownMenuItem(value:'Efectivo',child:Text('Efectivo')),
+        DropdownMenuItem(value:'Yape',child:Text('Yape')),
+        DropdownMenuItem(value:'Plin',child:Text('Plin')),
+        DropdownMenuItem(value:'Transferencia',child:Text('Transferencia')),
+      ]),
+    ]);
+    if(form==null||!mounted)return;
+    if(!await confirmar('Confirma que el pago de ${monedaComercial(form['monto'])} al proveedor ya se realizó. No se enviará dinero desde la aplicación.')||!mounted)return;
+    await ejecutar({'accion':'proveedor_pago','id_compra':compra['id_compra'],...form,'pago_confirmado':true});
+  }
+
+  Future<void> cambiarLogoTienda() async {
+    try{
+      final foto=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:400,maxHeight:400,imageQuality:75);
+      if(foto==null||!mounted)return;
+      final bytes=await foto.readAsBytes();
+      if(!mounted)return;
+      if(bytes.length>300000){mensajeArchivo('Selecciona una imagen PNG o JPEG de hasta 300 KB.');return;}
+      await ejecutar({'accion':'identidad_guardar','logo_base64':base64Encode(bytes)});
+    }catch(e){mensajeArchivo(e.toString().replaceFirst('Bad state: ',''));}
   }
 
   Future<void> registrarGarantia() async {
@@ -1723,6 +1757,7 @@ class _AdminMobileDashboardScreenState
           modulo('Finanzas','Cobros, gastos, reembolsos y cuentas pendientes',Icons.account_balance_wallet_outlined,'finanzas'),
           modulo('Devoluciones','Registrar devoluciones completas y recuperar stock',Icons.assignment_return_outlined,'devoluciones'),
           modulo('Garantías','Registrar y resolver solicitudes de garantía',Icons.verified_outlined,'garantias'),
+          modulo('Clientes frecuentes','Consulta compras completadas y clientes recurrentes',Icons.workspace_premium_outlined,'clientes_frecuentes'),
         ],
         const SizedBox(height: 12),
       ],
@@ -1745,6 +1780,7 @@ class _AdminMobileDashboardScreenState
       final r = datos['resumen'] is Map
         ? Map<String, dynamic>.from(datos['resumen'] as Map)
         : <String, dynamic>{};
+      final identidad=datos['identidad'] is Map?Map<String,dynamic>.from(datos['identidad'] as Map):<String,dynamic>{};
       final ultimos = ((datos['ultimos_pedidos'] as List?) ?? const [])
           .whereType<Map>();
       return [
@@ -1753,7 +1789,7 @@ class _AdminMobileDashboardScreenState
           padding: const EdgeInsets.all(22),
           radius: 26,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('DORADA MOTORS  /  GESTIÓN', style: TextStyle(color: AppColors.gold, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w900)),
+            Text('${(identidad['nombre_comercial']??'Dorada Motors').toString().toUpperCase()}  /  GESTIÓN', style: const TextStyle(color: AppColors.gold, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w900)),
             const SizedBox(height: 14),
             Text('Bienvenido, ' + nombre, style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
@@ -2046,12 +2082,14 @@ class _AdminMobileDashboardScreenState
       for (final p in items) registro(
         'Compra #' + p['id_compra'].toString() +
         ' · ' + p['razon_social'].toString(),
-        p['estado'].toString() + ' · ' + p['fecha_compra'].toString(),
+        p['estado'].toString() + ' · ' + p['fecha_compra'].toString() +
+          (widget.modoLocal?'\nPagado: ${monedaComercial(p['pagado'])} · Saldo: ${p['saldo']==null?'Por verificar':monedaComercial(p['saldo'])}':''),
         Icons.shopping_cart_outlined, cifra: 'S/ ' + p['total'].toString(),
-        accion: TextButton(
-          onPressed: guardando ? null : () => cambiarCompra(p),
-          child: Text(p['estado'] == 'Anulado' ?
-              'Reactivar' : 'Anular'))),
+        accion: Wrap(spacing:4,children:[
+          if(widget.modoLocal&&p['estado']!='Anulado'&&(p['saldo']==null||(double.tryParse(p['saldo'].toString())??0)>0))
+            TextButton(onPressed:guardando?null:()=>pagarProveedor(p),child:Text(p['saldo']==null?'Verificar saldo':'Registrar abono')),
+          TextButton(onPressed:guardando?null:()=>cambiarCompra(p),child:Text(p['estado']=='Anulado'?'Reactivar':'Anular')),
+        ])),
       if (items.isEmpty) const Text('Aún no hay compras.'),
     ];
     if (vista == 'comprobantes') return [
@@ -2101,6 +2139,8 @@ class _AdminMobileDashboardScreenState
             '\nIGV: ' + (d['igv']?.toString() ?? '-') + '%' +
             ' · Delivery: S/ ' + (d['costo_delivery']?.toString() ?? '-'),
             Icons.store_outlined),
+        if(widget.modoLocal) Card(child:ListTile(leading:IdentidadTienda(config:d,size:48),title:const Text('Logotipo comercial'),trailing:IconButton(tooltip:'Cambiar logotipo',onPressed:guardando?null:cambiarLogoTienda,icon:const Icon(Icons.image_outlined)))),
+        if(widget.modoLocal&&(d['logo_base64']??'').toString().isNotEmpty) TextButton(onPressed:guardando?null:()=>ejecutar({'accion':'identidad_guardar','logo_base64':''}),child:const Text('Restaurar logotipo original')),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: guardando ? null : guardarEmpresa,
@@ -2145,10 +2185,17 @@ class _AdminMobileDashboardScreenState
       for(final m in const {'ventas':'Ventas brutas','cobros':'Cobros confirmados','reembolsos':'Reembolsos registrados','gastos':'Gastos de caja','otros_ingresos':'Otros ingresos de caja','compras':'Compras registradas (no necesariamente pagadas)','flujo':'Flujo registrado (sin pagos de compras no registrados)'}.entries)
         registro(m.value,'Periodo seleccionado',Icons.account_balance_wallet_outlined,cifra:monedaComercial(datos[m.key])),
       registro('Margen bruto de repuestos con costo registrado','No incluye impuestos, gastos ni delivery. ${datos['lineas_sin_costo']??0} líneas sin costo histórico; el margen puede ser parcial.',Icons.trending_up,cifra:monedaComercial(datos['margen_conocido'])),
+      registro('Pagos a proveedores','Abonos confirmados en el periodo (efectivo incluido en gastos de caja).',Icons.local_shipping_outlined,cifra:monedaComercial(datos['pagos_proveedor'])),
+      registro('Cuentas por pagar','Saldo actual de compras con control de pagos habilitado.',Icons.receipt_long_outlined,cifra:monedaComercial(datos['por_pagar'])),
       encabezado('Cuentas por cobrar','Saldos actuales de todos los pedidos activos.'),
       registro('Saldo pendiente total','Sin pedidos cancelados o devueltos.',Icons.payments_outlined,cifra:monedaComercial(datos['por_cobrar'])),
       for(final p in items) registro(p['nombre'].toString(),'${p['pedidos']} pedido(s) con saldo',Icons.person_outline,cifra:monedaComercial(p['saldo'])),
       if(items.isEmpty) const Text('No hay cuentas por cobrar.'),
+    ];
+    if(vista=='clientes_frecuentes') return [
+      encabezado('Clientes frecuentes','Historial de compras completadas. Excluye ventas devueltas y consumidor final.'),
+      for(final p in items) registro(p['nombre'].toString(),'${p['compras']} compras completadas',Icons.workspace_premium_outlined,cifra:monedaComercial(p['total'])),
+      if(items.isEmpty) const Text('Todavía no hay clientes con compras completadas.'),
     ];
     if(vista=='garantias') return [
       encabezado('Garantías','Solicitudes asociadas a un repuesto vendido. La resolución es administrativa; no modifica automáticamente stock ni pagos.'),

@@ -427,6 +427,17 @@ class AdminOfflineRepository {
       }).toList(),'caja':CajaComercial.consultar(base)['caja']};
     if(vista=='garantias')return {'estado':true,'items':_filas(base,'garantias').reversed.toList(),
       'elegibles':pedidos.where((p)=>p['estado_pedido']=='Completado').toList()};
+    if(vista=='clientes_frecuentes'){
+      final registros=<Map<String,dynamic>>[];
+      for(final cliente in clientes.where((p)=>p['cliente_mostrador']!=true)){
+        final propios=pedidos.where((p)=>_entero(p['id_usuario'])==_entero(cliente['id_usuario'])&&p['estado_pedido']=='Completado').toList();
+        if(propios.isEmpty)continue;
+        registros.add({'id_usuario':cliente['id_usuario'],'nombre':'${cliente['nombres']??''} ${cliente['apellidos']??''}'.trim(),
+          'compras':propios.length,'total':CajaComercial.soles(propios.fold<int>(0,(v,p)=>v+CajaComercial.centimos(p['total'])))});
+      }
+      registros.sort((a,b)=>CajaComercial.centimos(b['total']).compareTo(CajaComercial.centimos(a['total'])));
+      return {'estado':true,'items':registros};
+    }
     if (vista == 'auditoria') return {'estado':true,'items':_filas(base,'auditoria').reversed.take(500).toList()};
     if (vista == 'catalogos') return {
       'estado': true, 'categorias': categorias, 'marcas': marcas,
@@ -451,7 +462,8 @@ class AdminOfflineRepository {
             _entero(p['stock']) <= _entero(p['stock_minimo'])).length,
         'ventas': double.parse(ventas.toStringAsFixed(2)),
         'cobrado': double.parse(cobrado.toStringAsFixed(2)),
-      }, 'ultimos_pedidos': pedidos.reversed.take(8).toList()};
+      }, 'ultimos_pedidos': pedidos.reversed.take(8).toList(),
+        'identidad':base['configuracion']};
     }
     if (vista == 'productos') return {
       'estado': true,
@@ -575,8 +587,13 @@ class AdminOfflineRepository {
       registros = registros.map((p) {
         final prov = proveedores.where((v) =>
           _entero(v['id_proveedor']) == _entero(p['id_proveedor']));
+        final pagos= _filas(base,'pagos_proveedor').where((x)=>_entero(x['id_compra'])==_entero(p['id_compra']));
+        final pagado=pagos.fold<int>(0,(a,x)=>a+CajaComercial.centimos(x['monto']));
+        final saldo=p['estado']=='Anulado'?0:max(0,CajaComercial.centimos(p['total'])-pagado);
         return {...p, 'razon_social': prov.isEmpty
-            ? 'Proveedor' : prov.first['razon_social']};
+            ? 'Proveedor' : prov.first['razon_social'],
+            'pagado':CajaComercial.soles(pagado),'saldo':p['control_pago']==true?CajaComercial.soles(saldo):null,
+            'pagos_proveedor':pagos.toList()};
       }).toList();
     } else if (vista == 'comprobantes') {
       registros = registros.map((p) {
@@ -743,6 +760,53 @@ class AdminOfflineRepository {
       lista[i].addAll({'estado':estado,'resolucion':detalle,'fecha_resolucion':ahora});
       base['garantias']=lista;
       return {...mensaje,'id_garantia':id,'mensaje':'Garantía actualizada'};
+    }
+    if(accion=='proveedor_pago_habilitar'||accion=='proveedor_pago'){
+      if(actor!='Administrador')throw StateError('Acceso exclusivo de administración');
+      final id=_entero(datos['id_compra']);
+      final compras=_filas(base,'compras');
+      final i=compras.indexWhere((p)=>_entero(p['id_compra'])==id&&p['estado']!='Anulado');
+      if(i<0)throw StateError('Compra no disponible');
+      final compra=compras[i];
+      if(accion=='proveedor_pago_habilitar'){
+        if(compra['control_pago']==true)throw StateError('La compra ya tiene control de pago');
+        if(datos['sin_abonos_confirmado']!=true)throw StateError('Confirma que no existían abonos anteriores');
+        compra['control_pago']=true;
+        base['compras']=compras;
+        return {...mensaje,'id_compra':id,'mensaje':'Control de pagos habilitado'};
+      }
+      if(compra['control_pago']!=true)throw StateError('Primero verifica el saldo histórico de la compra');
+      final pagos=_filas(base,'pagos_proveedor');
+      final pagado=pagos.where((p)=>_entero(p['id_compra'])==id).fold<int>(0,(a,p)=>a+CajaComercial.centimos(p['monto']));
+      final monto=CajaComercial.dinero(datos['monto']);
+      final metodo=datos['metodo_pago']?.toString()??'';
+      if(!['Efectivo','Yape','Plin','Transferencia'].contains(metodo)||datos['pago_confirmado']!=true)throw StateError('Confirma el pago y el método');
+      if(monto>CajaComercial.centimos(compra['total'])-pagado)throw StateError('El abono supera el saldo pendiente');
+      final codigo=_id(base);
+      if(metodo=='Efectivo'){
+        final caja=CajaComercial.abierta(base);
+        if(caja==null)throw StateError('Abre caja antes de registrar el pago en efectivo');
+        CajaComercial.movimiento(base,caja,_id(base),'Gasto',monto,'Pago proveedor · Compra #$id',ahora);
+      }
+      pagos.add({'id_pago_proveedor':codigo,'id_compra':id,'id_proveedor':compra['id_proveedor'],
+        'monto':CajaComercial.soles(monto),'metodo_pago':metodo,'fecha':ahora});
+      base['pagos_proveedor']=pagos;
+      return {...mensaje,'id_compra':id,'id_pago_proveedor':codigo,'mensaje':'Abono a proveedor registrado'};
+    }
+    if(accion=='identidad_guardar'){
+      if(actor!='Administrador')throw StateError('Acceso exclusivo de administración');
+      final logo=datos['logo_base64']?.toString()??'';
+      if(logo.isNotEmpty){
+        if(logo.length>400000)throw StateError('Logotipo demasiado grande');
+        final bytes=base64Decode(logo);
+        final png=bytes.length>8&&bytes[0]==137&&bytes[1]==80&&bytes[2]==78&&bytes[3]==71;
+        final jpg=bytes.length>3&&bytes[0]==255&&bytes[1]==216;
+        if((!png&&!jpg)||bytes.length>300000)throw StateError('Usa un logotipo PNG o JPEG de hasta 300 KB');
+      }
+      final config=Map<String,dynamic>.from(base['configuracion'] as Map);
+      config['logo_base64']=logo;
+      base['configuracion']=config;
+      return {...mensaje,'mensaje':'Identidad de la tienda actualizada'};
     }
     if (accion == 'soporte_crear') {
       final id = _entero(datos['id_usuario']);
@@ -1120,7 +1184,7 @@ class AdminOfflineRepository {
       if (compra) {
         final compras=_filas(base,'compras');
         compras.add({'id_compra':idPedido,'id_proveedor':personaId,
-          'fecha_compra':ahora, 'total':total,'estado':'Registrado'});
+          'fecha_compra':ahora, 'total':total,'estado':'Registrado','control_pago':true});
         base['compras']=compras;
       } else {
         final cliente=_filas(base,'clientes').firstWhere((p)=>
@@ -1170,6 +1234,9 @@ class AdminOfflineRepository {
       final compras = _filas(base, 'compras');
       final index = compras.indexWhere((p) => _entero(p['id_compra'])==id);
       if (index < 0) throw StateError('Compra no encontrada');
+      if(nuevo=='Anulado'&&_filas(base,'pagos_proveedor').any((p)=>_entero(p['id_compra'])==id)){
+        throw StateError('La compra tiene pagos registrados; no se puede anular sin resolverlos.');
+      }
       if (compras[index]['estado'] == nuevo) {
         throw StateError('La compra ya tiene ese estado');
       }
@@ -1386,6 +1453,9 @@ class AdminOfflineRepository {
     if (accion == 'configuracion_guardar') {
       final actual=Map<String,dynamic>.from(base['configuracion'] as Map);
       final nuevo={...actual,...datos}..remove('accion');
+      final nombre=nuevo['nombre_comercial']?.toString().trim()??'';
+      if(nombre.isEmpty||nombre.length>80)throw StateError('Nombre comercial inválido');
+      nuevo['nombre_comercial']=nombre;
       if (datos.containsKey('direccion_empresa')) {
         nuevo['direccion'] = datos['direccion_empresa'];
       }
@@ -1406,7 +1476,7 @@ class AdminOfflineRepository {
     const claves = ['id_producto','id_usuario','id_pedido','id_pago','id_compra',
       'id_proveedor','id_direccion','id_solicitud','id_categoria','id_marca',
       'precio','precio_oferta','stock','stock_minimo','cantidad','estado_pedido',
-      'id_caja','id_devolucion','id_garantia','codigo_barras',
+      'id_caja','id_devolucion','id_garantia','id_pago_proveedor','codigo_barras',
       'estado_pago','monto','total','numero_comprobante'];
     final referencias = <String,dynamic>{
       for (final k in claves)
@@ -1467,7 +1537,7 @@ class AdminOfflineRepository {
         throw StateError('Tabla de respaldo inválida: $tabla');
       }
     }
-    for (final tabla in ['accesos_clientes','soporte','auditoria','cajas','movimientos_caja','devoluciones','garantias']) {
+    for (final tabla in ['accesos_clientes','soporte','auditoria','cajas','movimientos_caja','devoluciones','garantias','pagos_proveedor']) {
       if (datos[tabla] != null && (datos[tabla] is! List ||
           (datos[tabla] as List).any((x)=>x is! Map))) {
         throw StateError('Tabla de respaldo inválida: $tabla');
@@ -1477,7 +1547,7 @@ class AdminOfflineRepository {
       // Restaurar solo sobre una instalación sin actividad. Jamás fusionar o
       // sobrescribir un inventario ya editado ni una venta existente.
       if (modelo.keys.any((k)=>jsonEncode(base[k]) != jsonEncode(modelo[k])) ||
-          ['cajas','movimientos_caja','devoluciones','garantias','soporte','accesos_clientes'].any((k)=>_filas(base,k).isNotEmpty)) {
+          ['cajas','movimientos_caja','devoluciones','garantias','pagos_proveedor','soporte','accesos_clientes'].any((k)=>_filas(base,k).isNotEmpty)) {
         throw StateError('Solo se permite restaurar en una instalación nueva sin modificaciones comerciales.');
       }
       final productos = _filas(datos,'productos');

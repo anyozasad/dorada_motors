@@ -129,6 +129,14 @@ class CajaComercial {
         agregarLinea(Map<String,dynamic>.from(linea),-1);
       }
     }
+    final pagosProv=filas(base,'pagos_proveedor');
+    final comprasActivas=filas(base,'compras').where((p)=>p['estado']!='Anulado'&&p['control_pago']==true);
+    final porPagar=comprasActivas.fold<int>(0,(a,p){
+      final pagado=pagosProv.where((x)=>id(x['id_compra'])==id(p['id_compra'])).fold<int>(0,(v,x)=>v+centimos(x['monto']));
+      return a+centimos(p['total'])-pagado;
+    });
+    final pagoDigitalProv=pagosProv.where((p)=>p['metodo_pago']!='Efectivo'&&dentro(p['fecha'])).fold<int>(0,(a,p)=>a+centimos(p['monto']));
+    final pagoProvPeriodo=pagosProv.where((p)=>dentro(p['fecha'])).fold<int>(0,(a,p)=>a+centimos(p['monto']));
     final porCliente=<int,Map<String,dynamic>>{};
     for(final p in pedidos.where((p)=>p['estado_pedido']!='Devuelto')){
       final abonado=pagos.where((a)=>id(a['id_pedido'])==id(p['id_pedido'])).fold<int>(0,(a,x)=>a+centimos(x['monto']));
@@ -142,7 +150,8 @@ class CajaComercial {
     final cuentas=porCliente.values.toList()..sort((a,b)=>centimos(b['saldo']).compareTo(centimos(a['saldo'])));
     return {'estado':true,'ventas':soles(ventas),'cobros':soles(cobros),'reembolsos':soles(reembolsos),
       'gastos':soles(gastos),'otros_ingresos':soles(otros),'compras':soles(compras),
-      'flujo':soles(cobros+otros-gastos-reembolsos),
+      'flujo':soles(cobros+otros-gastos-reembolsos-pagoDigitalProv),
+      'por_pagar':soles(porPagar),'pagos_proveedor':soles(pagoProvPeriodo),
       'margen_conocido':soles(margen),'lineas_sin_costo':sinCosto,
       'por_cobrar':soles(cuentas.fold<int>(0,(a,p)=>a+centimos(p['saldo']))),'items':cuentas};
   }
