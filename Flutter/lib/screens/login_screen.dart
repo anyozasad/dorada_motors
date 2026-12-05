@@ -439,7 +439,11 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted || correo == null) return;
 
     try {
-      await ApiService.solicitarRecuperacion(correo);
+      if (_usaCuentaLocal) {
+        await AdminOfflineRepository.solicitarRecuperacionComprador(correo);
+      } else {
+        await ApiService.solicitarRecuperacion(correo);
+      }
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -729,8 +733,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                if (!_usaCuentaLocal)
-                  Align(
+                Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: _forgotPassword,

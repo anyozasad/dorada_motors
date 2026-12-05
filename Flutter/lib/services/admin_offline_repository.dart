@@ -339,6 +339,40 @@ class AdminOfflineRepository {
     final pedidos = _filas(base, 'pedidos');
     final clientes = _filas(base, 'clientes');
     final pagos = _filas(base, 'pagos');
+    if (vista == 'mis_comprobantes' || vista == 'mis_avisos' ||
+        vista == 'mis_consultas') {
+      if (id == null || !clientes.any((p) =>
+          _entero(p['id_usuario']) == id && p['estado'] == 'Activo')) {
+        throw StateError('Cuenta no disponible');
+      }
+      final propios = pedidos.where((p) => _entero(p['id_usuario']) == id).toList();
+      final ids = propios.map((p) => _entero(p['id_pedido'])).toSet();
+      final documentos = _filas(base, 'comprobantes').where((p) =>
+          ids.contains(_entero(p['id_pedido']))).toList();
+      final consultas = _filas(base, 'soporte').where((p) =>
+          _entero(p['id_usuario']) == id).toList();
+      return {'estado': true, 'items': switch (vista) {
+        'mis_comprobantes' => documentos.reversed.toList(),
+        'mis_consultas' => consultas.reversed.toList(),
+        _ => <Map<String,dynamic>>[
+          for (final p in propios.reversed) {
+            'titulo': 'Pedido #${p['id_pedido']}',
+            'detalle': 'Estado actual: ${p['estado_pedido']}',
+            'fecha': p['fecha_actualizacion'] ?? p['fecha_pedido'],
+          },
+          for (final p in documentos.reversed) {
+            'titulo': 'Comprobante ${p['numero_comprobante']}',
+            'detalle': 'Disponible para consultar',
+            'fecha': p['fecha_emision'],
+          },
+          for (final p in consultas.reversed) {
+            'titulo': p['asunto'],
+            'detalle': 'Atención al cliente: ${p['estado']}',
+            'fecha': p['fecha_actualizacion'] ?? p['fecha_creacion'],
+          },
+        ]..sort((a,b) => (b['fecha'] ?? '').toString().compareTo((a['fecha'] ?? '').toString())),
+      }};
+    }
     if (vista == 'catalogos') return {
       'estado': true, 'categorias': categorias, 'marcas': marcas,
     };
@@ -422,12 +456,19 @@ class AdminOfflineRepository {
       'clientes' => 'clientes', 'proveedores' => 'proveedores',
       'pedidos' => 'pedidos', 'pagos' => 'pagos',
       'inventario' => 'inventario', 'compras' => 'compras',
-      'comprobantes' => 'comprobantes',
+      'comprobantes' => 'comprobantes', 'soporte' => 'soporte',
       _ => '',
     };
     if (tabla.isEmpty) throw StateError('Módulo local no disponible');
     var registros = _filas(base, tabla).reversed.toList();
-    if (vista == 'pagos') {
+    if (vista == 'soporte') {
+      registros = registros.map((p) {
+        final usuario = clientes.where((v) =>
+            _entero(v['id_usuario']) == _entero(p['id_usuario']));
+        return {...p, 'nombres': usuario.isEmpty ? 'Cliente' : usuario.first['nombres'],
+          'apellidos': usuario.isEmpty ? '' : usuario.first['apellidos']};
+      }).toList();
+    } else if (vista == 'pagos') {
       registros = registros.map((p) {
         final pedido = pedidos.where((v) =>
           _entero(v['id_pedido']) == _entero(p['id_pedido']));
@@ -505,6 +546,28 @@ class AdminOfflineRepository {
     base['pedidos'] = pedidos;
   }
 
+  // No revela si el correo existe ni cambia credenciales. El personal debe
+  // comprobar identidad presencialmente y usar Editar cliente para restablecer.
+  static Future<void> solicitarRecuperacionComprador(String correo) =>
+      _mutar((base) async {
+    final email = correo.trim().toLowerCase();
+    final clientes = _filas(base,'clientes').where((p) =>
+        p['correo'] == email && p['estado'] == 'Activo');
+    if (clientes.isEmpty) return;
+    final id = _entero(clientes.first['id_usuario']);
+    final lista = _filas(base,'soporte');
+    if (lista.any((p) => _entero(p['id_usuario']) == id &&
+        p['asunto'] == 'Recuperación de contraseña' && p['estado'] != 'Respondido')) return;
+    lista.add({
+      'id_solicitud': _id(base), 'id_usuario': id,
+      'asunto': 'Recuperación de contraseña',
+      'mensaje': 'Verificar la identidad del cliente antes de restablecer la clave en Clientes. No enviar contraseñas en la respuesta.',
+      'estado': 'Abierto', 'respuesta': '',
+      'fecha_creacion': DateTime.now().toIso8601String(),
+    });
+    base['soporte'] = lista;
+  });
+
   static Future<Map<String, dynamic>> operar(
       Map<String, dynamic> datos) => _mutar((base) async {
     final accion = datos['accion']?.toString() ?? '';
@@ -512,6 +575,43 @@ class AdminOfflineRepository {
     final mensaje = <String, dynamic>{
       'estado': true, 'mensaje': 'Guardado en SQLite del celular (no en MySQL)',
     };
+    if (accion == 'soporte_crear') {
+      final id = _entero(datos['id_usuario']);
+      final asunto = (datos['asunto'] ?? '').toString().trim();
+      final texto = (datos['mensaje'] ?? '').toString().trim();
+      if (!_filas(base,'clientes').any((p) =>
+          _entero(p['id_usuario']) == id && p['estado'] == 'Activo')) {
+        throw StateError('Cuenta no disponible');
+      }
+      if (asunto.isEmpty || asunto.length > 100 || texto.isEmpty || texto.length > 1000) {
+        throw StateError('Completa el asunto y el mensaje');
+      }
+      final lista = _filas(base,'soporte');
+      if (lista.where((p) => _entero(p['id_usuario']) == id &&
+          p['estado'] != 'Respondido').length >= 10) {
+        throw StateError('Ya tienes diez solicitudes pendientes de atención');
+      }
+      lista.add({'id_solicitud': _id(base), 'id_usuario': id,
+        'asunto': asunto, 'mensaje': texto, 'estado': 'Abierto',
+        'respuesta': '', 'fecha_creacion': ahora, 'fecha_actualizacion': ahora});
+      base['soporte'] = lista;
+      return {...mensaje, 'mensaje': 'Consulta registrada correctamente'};
+    }
+    if (accion == 'soporte_responder') {
+      final id = _entero(datos['id_solicitud']);
+      final estado = (datos['estado_soporte'] ?? '').toString();
+      final respuesta = (datos['respuesta_soporte'] ?? '').toString().trim();
+      if (!['Abierto','En proceso','Respondido'].contains(estado) ||
+          respuesta.isEmpty || respuesta.length > 2000) {
+        throw StateError('Revisa el estado y la respuesta');
+      }
+      final lista = _filas(base,'soporte');
+      final i = lista.indexWhere((p) => _entero(p['id_solicitud']) == id);
+      if (i < 0) throw StateError('Solicitud no encontrada');
+      lista[i].addAll({'estado': estado, 'respuesta': respuesta, 'fecha_actualizacion': ahora});
+      base['soporte'] = lista;
+      return {...mensaje, 'mensaje': 'Respuesta guardada correctamente'};
+    }
     if (accion == 'catalogo_guardar') {
       final tipo = datos['tipo']?.toString() ?? '';
       final cat = tipo == 'categoria';
@@ -709,6 +809,12 @@ class AdminOfflineRepository {
       if (detalle.isEmpty) throw StateError('Escribe la dirección');
       final lista = _filas(base,'direcciones');
       final i = lista.indexWhere((p) => _entero(p['id_direccion'])==id);
+      if (id > 0 && (i < 0 || _entero(lista[i]['id_usuario']) != cliente)) {
+        throw StateError('Dirección no disponible para este cliente');
+      }
+      if (i >= 0 && _filas(base,'pedidos').any((p) => _entero(p['id_direccion']) == id)) {
+        throw StateError('Dirección usada en un pedido. Agrega una nueva para conservar el historial.');
+      }
       final nuevo = <String,dynamic>{...datos,
         'id_direccion': i>=0?id:_id(base)};
       nuevo.remove('accion');
@@ -723,6 +829,11 @@ class AdminOfflineRepository {
         throw StateError('Dirección asociada a un pedido');
       }
       final lista=_filas(base,'direcciones');
+      if (datos.containsKey('id_usuario') && !lista.any((p) =>
+          _entero(p['id_direccion']) == id &&
+          _entero(p['id_usuario']) == _entero(datos['id_usuario']))) {
+        throw StateError('Dirección no disponible');
+      }
       lista.removeWhere((p)=>_entero(p['id_direccion'])==id);
       base['direcciones']=lista;
       return mensaje;
@@ -885,14 +996,21 @@ class AdminOfflineRepository {
       base['productos']=productos;
       return mensaje;
     }
-    if (accion == 'pedido_estado' || accion == 'pedido_cancelar') {
+    if (accion == 'pedido_estado' || accion == 'pedido_cancelar' || accion == 'cliente_cancelar_pedido') {
       final id=_entero(datos['id_pedido']);
       final pedidos=_filas(base,'pedidos');
       final index=pedidos.indexWhere((p)=>_entero(p['id_pedido'])==id);
       if (index<0) throw StateError('Pedido no encontrado');
       final pedido=pedidos[index];
       final anterior=pedido['estado_pedido'].toString();
-      final nuevo=accion=='pedido_cancelar'?'Cancelado':
+      if (accion == 'cliente_cancelar_pedido' &&
+          (_entero(pedido['id_usuario']) != _entero(datos['id_usuario']) ||
+          anterior != 'Pendiente' || !_filas(base,'clientes').any((p) =>
+            _entero(p['id_usuario']) == _entero(datos['id_usuario']) &&
+            p['estado'] == 'Activo'))) {
+        throw StateError('Solo puedes cancelar tus pedidos pendientes');
+      }
+      final nuevo=accion=='pedido_cancelar' || accion=='cliente_cancelar_pedido'?'Cancelado':
         datos['estado_pedido'].toString();
       final transiciones={
         'Pendiente':['Procesando','Cancelado'],
@@ -922,6 +1040,11 @@ class AdminOfflineRepository {
             'Devolución por cancelación local #'+id.toString());
         }
         base['productos']=productos;
+        final pagos = _filas(base,'pagos');
+        for (final p in pagos.where((p) => _entero(p['id_pedido']) == id && p['estado_pago'] == 'Pendiente')) {
+          p['estado_pago'] = 'Rechazado';
+        }
+        base['pagos'] = pagos;
       }
       if (nuevo=='Completado') {
         final pagado=_filas(base,'pagos').where((p)=>
@@ -932,6 +1055,7 @@ class AdminOfflineRepository {
         }
       }
       pedidos[index]['estado_pedido']=nuevo;
+      pedidos[index]['fecha_actualizacion']=ahora;
       base['pedidos']=pedidos;
       return mensaje;
     }

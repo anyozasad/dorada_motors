@@ -833,6 +833,9 @@ class _AdminMobileDashboardScreenState
             requiredValue: cliente == null),
       ]);
     if (form != null && mounted) {
+      if (cliente != null && (form['contrasena'] ?? '').toString().isNotEmpty) {
+        if (!await confirmar('¿Verificaste la identidad del cliente antes de cambiar su contraseña?') || !mounted) return;
+      }
       await ejecutar({'accion': 'cliente_guardar',
         'id_usuario': cliente?['id_usuario'] ?? 0, ...form});
     }
@@ -1543,7 +1546,7 @@ class _AdminMobileDashboardScreenState
       if (permitido('clientes') || permitido('pagos') || permitido('reportes')) ...[
         encabezado('Ventas y clientes', 'Consulta y gestiona la actividad comercial.'),
         if (permitido('clientes')) modulo('Clientes', 'Editar datos, cuentas y direcciones', Icons.people_outline, 'clientes'),
-        if (!widget.modoLocal && permitido('clientes')) modulo('Soporte', 'Responder consultas de clientes', Icons.support_agent_outlined, 'soporte'),
+        if (permitido('clientes')) modulo('Soporte', 'Responder consultas de clientes', Icons.support_agent_outlined, 'soporte'),
         if (permitido('pagos')) modulo('Comprobantes', 'Consultar boletas y facturas', Icons.description_outlined, 'comprobantes'),
         if (permitido('reportes')) modulo('Reportes', 'Consultar ventas y productos más vendidos', Icons.bar_chart, 'reportes'),
         const SizedBox(height: 12),

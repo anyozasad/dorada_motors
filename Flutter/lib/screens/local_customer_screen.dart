@@ -14,6 +14,7 @@ import '../services/local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_motion.dart';
 import '../widgets/confirmar_cierre_sesion.dart';
+import 'cliente_servicios_screen.dart';
 
 /// Tienda y administrador usan exactamente el mismo catálogo SQLite.
 /// Esta pantalla no necesita red, Apache ni la base MySQL de una laptop.
@@ -375,15 +376,18 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
         aviso('Revisa las cantidades y los artículos retirados antes de comprar.');
         return;
       }
+      final direcciones = (await AdminOfflineRepository.consultar('direcciones', id:idCliente))['items'] as List;
+      if (!mounted) return;
       final tarifa = double.tryParse(datosTienda['costo_delivery']?.toString() ?? '') ?? 0;
       final opciones = await Navigator.push<Map<String,dynamic>>(context,
         MaterialPageRoute(builder: (_) => _LocalCheckout(
           total: total, costoDelivery: tarifa.isFinite && tarifa >= 0 ? tarifa : 0,
+          direcciones: direcciones.whereType<Map>().map((p) => Map<String,dynamic>.from(p)).toList(),
           unidades: carrito.values.fold<int>(0, (a,b) => a+b),
         )));
       if (opciones == null || !mounted) return;
-      var idDireccion = 0;
-      if (opciones['tipo_entrega'] == 'Delivery') {
+      var idDireccion = int.tryParse(opciones['id_direccion']?.toString() ?? '') ?? 0;
+      if (opciones['tipo_entrega'] == 'Delivery' && idDireccion == 0) {
         final d = await AdminOfflineRepository.operar({
           'accion':'direccion_guardar','id_usuario':idCliente!,
           'id_direccion':0,
@@ -719,6 +723,39 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     }
   }
 
+  Future<void> cancelarMiPedido(Map<String,dynamic> p) async {
+    final id = idCliente;
+    if (id == null || trabajando) return;
+    final acepta = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Cancelar pedido'),
+      content: const Text('Solo se cancelan pedidos pendientes sin pagos confirmados. ¿Deseas continuar?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx,false), child: const Text('Volver')),
+        FilledButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('Cancelar pedido')),
+      ],
+    ));
+    if (acepta != true || !mounted || idCliente != id || trabajando) return;
+    setState(() => trabajando = true);
+    try {
+      await AdminOfflineRepository.operar({'accion':'cliente_cancelar_pedido',
+        'id_usuario':id, 'id_pedido':p['id_pedido']});
+      await cargar();
+      aviso('Pedido cancelado correctamente');
+    } catch(e) {
+      aviso(e.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => trabajando = false);
+    }
+  }
+
+  Future<void> abrirServicio(String vista, String titulo) async {
+    final id = idCliente;
+    if (id == null || trabajando) return;
+    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
+      ClienteServiciosScreen(idCliente:id, vista:vista, titulo:titulo)));
+    if (mounted && idCliente == id) await cargar();
+  }
+
   Widget pedidoTarjeta(Map<String,dynamic> p) => Card(
     child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
@@ -735,6 +772,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
       ]),
       const SizedBox(height: 12),
       OutlinedButton.icon(onPressed: trabajando ? null : () => verMiPedido(p), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Ver detalle del pedido')),
+      if (p['estado_pedido'] == 'Pendiente')
+        TextButton(onPressed: trabajando ? null : () => cancelarMiPedido(p), child: const Text('Cancelar pedido')),
     ])),
   );
 
@@ -925,6 +964,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     const SizedBox(height: 10),
     opcionCuenta(Icons.person_outline, 'Mis datos', 'Edita tu nombre y teléfono', trabajando ? null : editarMiPerfil),
     opcionCuenta(Icons.lock_outline_rounded, 'Cambiar contraseña', 'Protege el acceso a tu cuenta', trabajando ? null : cambiarMiClave),
+    opcionCuenta(Icons.location_on_outlined, 'Mis direcciones', 'Gestiona tus lugares de entrega', trabajando ? null : () => abrirServicio('direcciones','Mis direcciones')),
+    opcionCuenta(Icons.description_outlined, 'Mis comprobantes', 'Consulta documentos de tus pedidos', trabajando ? null : () => abrirServicio('mis_comprobantes','Mis comprobantes')),
     opcionCuenta(Icons.favorite_border_rounded, 'Mis favoritos', '${favoritos.length} repuestos guardados', () { limpiarFiltros(); setState(() { soloFavoritos = true; tab = 0; }); }),
     opcionCuenta(Icons.receipt_long_outlined, 'Mis pedidos', 'Consulta tus compras y estados', () => setState(() => tab = 2)),
     const SizedBox(height: 14),
@@ -940,6 +981,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     const SizedBox(height: 14),
     const Text('Ayuda e información', style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
     const SizedBox(height: 10),
+    opcionCuenta(Icons.support_agent_outlined, 'Atención al cliente', 'Envía consultas y revisa respuestas', trabajando ? null : () => abrirServicio('mis_consultas','Atención al cliente')),
     opcionCuenta(Icons.help_outline_rounded, 'Cómo comprar', 'Guía de pedidos y entregas', ayudaCompra),
     opcionCuenta(Icons.storefront_outlined, 'Información de la tienda', 'Datos de contacto registrados', informacionTienda),
     opcionCuenta(Icons.logout_rounded, 'Cerrar sesión', 'Salir de tu cuenta', trabajando ? null : salir),
@@ -1050,6 +1092,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
       child: MediaQuery(data: media.copyWith(disableAnimations: media.disableAnimations || reducirAnimaciones), child: Builder(builder: (context) => Scaffold(
       appBar:AppBar(title:Text(tab == 3 ? 'Mi cuenta' : 'Dorada Motors'),
         actions:[
+          IconButton(tooltip:'Notificaciones',onPressed:trabajando ? null : () => abrirServicio('mis_avisos','Notificaciones'), icon:const Icon(Icons.notifications_none_rounded)),
           if (!ApiService.requiereConfigurarServidorEnAndroid)
             IconButton(tooltip:'Actualizar pedidos',
             onPressed:sincronizando?null:sincronizarAhora,
@@ -1219,14 +1262,16 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
 class _LocalCheckout extends StatefulWidget {
   final double total;
   final double costoDelivery;
+  final List<Map<String,dynamic>> direcciones;
   final int unidades;
-  const _LocalCheckout({required this.total, required this.costoDelivery, required this.unidades});
+  const _LocalCheckout({required this.total, required this.costoDelivery, required this.unidades, required this.direcciones});
   @override
   State<_LocalCheckout> createState()=>_LocalCheckoutState();
 }
 
 class _LocalCheckoutState extends State<_LocalCheckout> {
   String entrega='Recojo en tienda', metodo='Efectivo';
+  int direccionSeleccionada = 0;
   double get tarifaEntrega => entrega == 'Delivery' ? widget.costoDelivery : 0;
   double get totalFinal => widget.total + tarifaEntrega;
   final departamento=TextEditingController(text:'Ucayali');
@@ -1242,7 +1287,7 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
     super.dispose();
   }
   void aceptar() {
-    if(entrega=='Delivery' &&
+    if(entrega=='Delivery' && direccionSeleccionada == 0 &&
       [departamento,provincia,distrito,direccion]
         .any((c)=>c.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -1251,6 +1296,7 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
     }
     Navigator.pop(context,<String,dynamic>{
       'tipo_entrega':entrega,'metodo_pago':metodo,
+      'id_direccion': entrega == 'Delivery' ? direccionSeleccionada : 0,
       'total_confirmado':totalFinal.toStringAsFixed(2),
       'departamento':departamento.text.trim(),
       'provincia':provincia.text.trim(),
@@ -1290,6 +1336,16 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
           DropdownMenuItem(value:'Delivery',child:Text('Delivery')),
         ],onChanged:(v){if(v!=null)setState(()=>entrega=v);}),
       if (entrega=='Delivery')...[
+        if (widget.direcciones.isNotEmpty)
+          DropdownButtonFormField<int>(initialValue:direccionSeleccionada, isExpanded:true,
+            decoration:const InputDecoration(labelText:'Dirección de entrega'),
+            items:[
+              const DropdownMenuItem(value:0,child:Text('Nueva dirección')),
+              for(final d in widget.direcciones) DropdownMenuItem(
+                value:int.parse(d['id_direccion'].toString()),
+                child:Text(d['direccion_detalle'].toString(),overflow:TextOverflow.ellipsis)),
+            ],onChanged:(v){if(v!=null)setState(()=>direccionSeleccionada=v);}),
+        if (direccionSeleccionada == 0)
         for (final campo in [
           (departamento,'Departamento'),(provincia,'Provincia'),
           (distrito,'Distrito'),(direccion,'Dirección'),
