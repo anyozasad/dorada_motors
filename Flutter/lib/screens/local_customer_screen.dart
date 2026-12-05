@@ -493,39 +493,54 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
 
   Future<void> verRepuesto(Map<String,dynamic> p) async {
     final id = int.tryParse(p['id_producto'].toString()) ?? 0;
-    await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true,
       showDragHandle: true, useSafeArea: true,
+      backgroundColor: AppColors.surface,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .86),
       builder: (ctx) => StatefulBuilder(builder: (ctx, actualizar) {
         final cantidad = carrito[id] ?? 0;
         final disponible = stock(p);
-        return SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(height: 180, child: MetalSurface(dark: false, child: foto(p['imagen_url']?.toString() ?? ''))),
-            const SizedBox(height: 18),
-            Text(p['nombre_producto'].toString(), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            Text([p['nombre_marca'], p['nombre_categoria']].where((v) => v != null).join(' · '), style: const TextStyle(color: AppColors.muted)),
-            const SizedBox(height: 12),
-            Text('S/ '+precio(p).toStringAsFixed(2), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            Text(disponible > 0 ? '$disponible unidades disponibles' : 'Producto agotado', style: TextStyle(color: disponible > 0 ? AppColors.success : AppColors.danger, fontWeight: FontWeight.w700)),
-            if ((p['descripcion']?.toString() ?? '').trim().isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Text(p['descripcion'].toString()),
-            ],
-            const SizedBox(height: 20),
-            FilledButton.icon(onPressed: trabajando || cantidad >= disponible ? null : () async {
-              final operacion = cambiar(p, 1);
-              actualizar(() {});
-              await operacion;
-              if (ctx.mounted) actualizar(() {});
-            }, icon: const Icon(Icons.add_shopping_cart_rounded), label: Text(cantidad > 0 ? 'Agregar otra unidad ($cantidad en carrito)' : 'Agregar al carrito')),
-            const SizedBox(height: 10),
-            if (cantidad > 0) OutlinedButton.icon(onPressed: trabajando ? null : () {
-              Navigator.pop(ctx);
-              setState(() => tab = 1);
-            }, icon: const Icon(Icons.shopping_bag_outlined), label: const Text('Ver mi carrito')),
-          ]));
+        return SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(height: 180, child: MetalSurface(dark: false, child: Center(child: foto(p['imagen_url']?.toString() ?? '')))),
+              const SizedBox(height: 18),
+              Text(p['nombre_producto'].toString(), style: const TextStyle(color: AppColors.ink, fontSize: 24, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text([p['nombre_marca'], p['nombre_categoria']].where((v) => v != null).join(' · '), style: const TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 12),
+              Text('S/ '+precio(p).toStringAsFixed(2), style: const TextStyle(color: AppColors.ink, fontSize: 28, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text(disponible > 0 ? '$disponible unidades disponibles' : 'Producto agotado', style: TextStyle(color: disponible > 0 ? AppColors.success : AppColors.danger, fontWeight: FontWeight.w700)),
+              if ((p['descripcion']?.toString() ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(p['descripcion'].toString()),
+              ],
+            ]),
+          )),
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            decoration: const BoxDecoration(color: AppColors.surface, border: Border(top: BorderSide(color: AppColors.border))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              FilledButton.icon(onPressed: trabajando || cantidad >= disponible ? null : () async {
+                final operacion = cambiar(p, 1);
+                actualizar(() {});
+                await operacion;
+                if (ctx.mounted) actualizar(() {});
+              }, icon: const Icon(Icons.add_shopping_cart_rounded),
+                label: Text(disponible == 0 ? 'Agotado' : cantidad >= disponible ? 'Stock máximo en carrito' : cantidad > 0 ? 'Agregar otra unidad' : 'Agregar al carrito')),
+              if (cantidad > 0) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(onPressed: trabajando ? null : () {
+                  Navigator.pop(ctx);
+                  if (mounted) setState(() => tab = 1);
+                }, icon: const Icon(Icons.shopping_bag_outlined), label: Text('Ver mi carrito ($cantidad)')),
+              ],
+            ]),
+          ),
+        ]));
       }));
   }
 
@@ -1018,10 +1033,24 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
         Icon(Icons.info_outline, color: AppColors.goldDark), SizedBox(width: 12),
         Expanded(child: Text('El pago se verifica en la tienda. No se realiza ningún cobro automático.')),
       ]))),
-      const SizedBox(height:24),
-      FilledButton.icon(onPressed:aceptar,
-        icon:const Icon(Icons.check_circle_outline),
-        label:const Text('Confirmar pedido')),
+      const SizedBox(height:12),
     ]),
+    bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0 ? null : SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        decoration: const BoxDecoration(color: AppColors.surface, border: Border(top: BorderSide(color: AppColors.border))),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Expanded(child: Text('Subtotal de productos', style: TextStyle(fontWeight: FontWeight.w700))),
+            Text('S/ '+widget.total.toStringAsFixed(2), style: const TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+          ]),
+          const SizedBox(height: 8),
+          FilledButton.icon(onPressed: aceptar,
+            icon: const Icon(Icons.check_circle_outline),
+            label: const Text('Confirmar pedido')),
+        ]),
+      ),
+    ),
   );
 }
