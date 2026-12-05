@@ -2703,7 +2703,7 @@ select:focus-visible,textarea:focus-visible{
   <?php endif; ?>
   <?php if(puede("configuracion")): ?>
   <a href="#configuracion" class="nav-main"><span class="nav-icon">⚙</span><span>Configuración</span></a>
-  <?php if(rolActual()==="Administrador"): ?><a href="#auditoria" class="nav-main"><span class="nav-icon">◷</span><span>Auditoría</span></a><?php endif; ?>
+  <?php if(rolActual()==="Administrador"): ?><a href="#auditoria" class="nav-main"><span class="nav-icon">◷</span><span>Historial de actividades</span></a><?php endif; ?>
   <?php endif; ?>
  </nav>
  <div class="motto">“Potencia, Calidad y Confianza en Cada Repuesto”</div>
@@ -3314,7 +3314,7 @@ select:focus-visible,textarea:focus-visible{
 
 <?php if(rolActual()==="Administrador"): require_once __DIR__.'/auditoria_comercial.php'; $auditoriaComercial=leerAuditoriaComercial(); ?>
 <section id="auditoria" class="card page-panel">
- <div class="section-intro"><div><h2>Auditoría administrativa</h2><p>Últimas operaciones registradas en el sistema.</p></div><button type="button" class="btn btn-light" onclick="exportarTabla('tablaAuditoria','dorada_auditoria.csv')">Exportar CSV</button></div>
+ <div class="section-intro"><div><h2>Historial de actividades</h2><p>Últimas operaciones registradas en el sistema.</p></div><button type="button" class="btn btn-light" onclick="exportarTabla('tablaAuditoria','dorada_auditoria.csv')">Exportar CSV</button></div>
  <div class="table-wrap"><table id="tablaAuditoria"><thead><tr><th>Fecha</th><th>Responsable</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>
  <?php foreach($auditoriaComercial as $fila): ?><tr><td><?= h($fila['fecha']) ?></td><td><?= h($fila['actor']) ?></td><td><?= h($fila['accion']) ?></td><td><?= h($fila['referencias']) ?></td></tr><?php endforeach; ?>
  <?php if(!$auditoriaComercial): ?><tr><td colspan="4">Todavía no hay acciones registradas.</td></tr><?php endif; ?>
@@ -3662,7 +3662,7 @@ const nombresPanel={
  pagos:'Pagos',
  comprobantes:'Comprobantes',
  reportes:'Reportes',
- auditoria:'Auditoría',
+ auditoria:'Historial de actividades',
  soporte:'Atención al cliente',
  configuracion:'Configuración',
  };

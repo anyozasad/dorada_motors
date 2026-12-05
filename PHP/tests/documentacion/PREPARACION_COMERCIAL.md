@@ -40,3 +40,7 @@ locales usan SQLite; PHP y MySQL siguen siendo una instalación diferente.
    actuales se verifican manualmente; no hay cobros automáticos.
 6. Validar en equipos físicos, revisar seguridad y rendimiento, y firmar aceptación
    con el propietario. Las pruebas automatizadas no sustituyen esos pasos.
+
+## Control de caja de la instalación Android independiente
+
+Caja abre con fondo, asigna cobros en efectivo confirmados durante la sesión, registra ingresos y gastos manuales y conserva cierres con diferencia. Los cobros sin caja abierta no se asignan retroactivamente. Finanzas distingue ventas brutas, cobros confirmados, devoluciones, gastos y compras; no afirma utilidad contable ni pagos a proveedores no registrados. Devoluciones completas solo de pedidos completados y pagados íntegramente, previa confirmación del reembolso real y recepción del producto en condiciones de venta. No se ejecuta una transferencia bancaria. El historial de pedidos y comprobantes internos se conserva. Para efectivo se exige caja abierta y saldo suficiente. Código de producto/barras admite digitación y búsqueda; no incluye lector por cámara. No se implementan todavía devoluciones parciales, productos averiados, cálculo de utilidad con costo histórico, sucursales, SUNAT o pasarela automática. Estas funciones nuevas de caja y devoluciones son exclusivas del SQLite independiente, no del PHP/MySQL.

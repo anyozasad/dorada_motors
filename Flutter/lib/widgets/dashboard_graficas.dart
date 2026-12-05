@@ -98,8 +98,8 @@ class _DashboardGraficasState extends State<DashboardGraficas> {
             const SizedBox(height:12),
             Text(_valor(total),style:const TextStyle(fontSize:26,fontWeight:FontWeight.w900)),
             Text(switch(metrica) {
-              'ventas'=>'Importe de pedidos no cancelados',
-              'cobros'=>'Pagos confirmados según fecha de registro',
+              'ventas'=>'Ventas brutas de pedidos no cancelados (antes de devoluciones)',
+              'cobros'=>'Pagos confirmados, antes de reembolsos',
               _=>'Cantidad de pedidos no cancelados',
             },style:const TextStyle(color:AppColors.muted,fontSize:12)),
             const SizedBox(height:16),

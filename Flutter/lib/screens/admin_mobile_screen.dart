@@ -342,7 +342,7 @@ class _AdminMobileDashboardScreenState
       final r = await consultar(modulo,
           parametros: modulo == 'direcciones' && clienteDirecciones != null
               ? {'id_usuario': clienteDirecciones.toString()}
-              : modulo == 'reportes' ? {'periodo': periodoGraficas} : const {});
+              : ['reportes','finanzas'].contains(modulo) ? {'periodo': periodoGraficas} : const {});
       if (modulo == 'resumen' && permitido('reportes')) {
         try {
           r['analitica'] = await consultar('reportes',
@@ -770,7 +770,7 @@ class _AdminMobileDashboardScreenState
       final datosPedidos = await consultar('pedidos');
       if (!mounted) return;
       final pedidos = ((datosPedidos['items'] as List?) ?? const [])
-          .whereType<Map>().where((p) => p['estado_pedido'] != 'Cancelado');
+          .whereType<Map>().where((p) => !['Cancelado','Devuelto'].contains(p['estado_pedido']));
       if (pedidos.isEmpty) throw StateError('No hay pedidos habilitados');
       final form = await AdminMobileForm.open(context,
         title: 'Registrar pago o abono',
@@ -1140,7 +1140,7 @@ class _AdminMobileDashboardScreenState
       final resp = await consultar('pedidos');
       if (!mounted) return;
       final pedidos = ((resp['items'] as List?) ?? const [])
-          .whereType<Map>().where((p) => p['estado_pedido'] != 'Cancelado')
+          .whereType<Map>().where((p) => !['Cancelado','Devuelto'].contains(p['estado_pedido']))
           .toList();
       if (pedidos.isEmpty) {
         throw StateError('No hay pedidos disponibles para emitir comprobantes.');
@@ -1266,7 +1266,8 @@ class _AdminMobileDashboardScreenState
     'compras' => 'Compras', 'comprobantes' => 'Comprobantes',
     'soporte' => 'Soporte', 'configuracion' => 'Configuración',
     'personal' => 'Personal', 'direcciones' => 'Direcciones',
-    'auditoria' => 'Auditoría',
+    'auditoria' => 'Historial de actividades',
+    'caja' => 'Caja', 'finanzas' => 'Finanzas', 'devoluciones' => 'Devoluciones',
     _ => 'Más módulos',
   };
 
@@ -1428,6 +1429,45 @@ class _AdminMobileDashboardScreenState
       indicador('Productos con stock bajo', stockBajo, totalProductos, AppColors.danger, Icons.inventory_2_outlined),
       const SizedBox(height: 6),
     ])));
+  }
+
+  String monedaComercial(Object? v)=>'S/ ${(double.tryParse(v?.toString()??'')??0).toStringAsFixed(2)}';
+
+  Future<void> formularioCaja(String accion,[Map<String,dynamic>? caja]) async {
+    if(guardando)return;
+    final form=await AdminMobileForm.open(context,
+      title:switch(accion){'caja_abrir'=>'Abrir caja','caja_cerrar'=>'Cerrar caja',_=>'Movimiento de caja'},
+      fields:switch(accion){
+        'caja_abrir'=>const [AdminMobileField('fondo','Efectivo inicial (S/)',requiredValue:true,numeric:true)],
+        'caja_cerrar'=>const [AdminMobileField('contado','Efectivo contado (S/)',requiredValue:true,numeric:true)],
+        _=>const [
+          AdminMobileField('tipo','Tipo',requiredValue:true,choices:[
+            DropdownMenuItem(value:'Ingreso',child:Text('Ingreso de efectivo')),
+            DropdownMenuItem(value:'Gasto',child:Text('Gasto / salida de efectivo')),
+          ]),
+          AdminMobileField('monto','Monto (S/)',requiredValue:true,numeric:true),
+          AdminMobileField('motivo','Concepto',requiredValue:true),
+        ],
+      },
+    );
+    if(!mounted||form==null)return;
+    if(accion=='caja_cerrar'&&(!await confirmar('El cierre conservará el monto contado y la diferencia. ¿Cerrar esta caja?')||!mounted))return;
+    await ejecutar({'accion':accion,...form,if(caja!=null)'id_caja':caja['id_caja']});
+  }
+
+  Future<void> registrarDevolucion() async {
+    final lista=((datos['elegibles'] as List?)??const []).whereType<Map>().toList();
+    if(lista.isEmpty){mensajeArchivo('No hay pedidos completados disponibles.');return;}
+    final form=await AdminMobileForm.open(context,title:'Registrar devolución completa',fields:[
+      AdminMobileField('id_pedido','Pedido completado',requiredValue:true,choices:[
+        for(final p in lista) DropdownMenuItem(value:p['id_pedido'].toString(),child:Text('Pedido #${p['id_pedido']} · ${monedaComercial(p['total'])}',overflow:TextOverflow.ellipsis)),
+      ]),
+      const AdminMobileField('motivo','Motivo de devolución',requiredValue:true),
+    ]);
+    if(!mounted||form==null)return;
+    final pedido=lista.firstWhere((p)=>p['id_pedido'].toString()==form['id_pedido'].toString());
+    if(!await confirmar('Confirma que recibiste todos los repuestos en buen estado y ya devolviste ${monedaComercial(pedido['total'])} al cliente por los medios originales. Esta operación repone el stock y registra el reembolso.')||!mounted)return;
+    await ejecutar({'accion':'devolucion_total',...form,'reembolso_confirmado':true});
   }
 
   int nivelStock(Map<String,dynamic> p) {
@@ -1614,13 +1654,18 @@ class _AdminMobileDashboardScreenState
         if (permitido('clientes')) modulo('Soporte', 'Responder consultas de clientes', Icons.support_agent_outlined, 'soporte'),
         if (permitido('pagos')) modulo('Comprobantes', 'Consultar boletas y facturas', Icons.description_outlined, 'comprobantes'),
         if (permitido('reportes')) modulo('Reportes', 'Consultar ventas y productos más vendidos', Icons.bar_chart, 'reportes'),
+        if(widget.modoLocal && rol=='Administrador') ...[
+          modulo('Caja','Apertura, movimientos y cierre de efectivo',Icons.point_of_sale_rounded,'caja'),
+          modulo('Finanzas','Cobros, gastos, reembolsos y cuentas pendientes',Icons.account_balance_wallet_outlined,'finanzas'),
+          modulo('Devoluciones','Registrar devoluciones completas y recuperar stock',Icons.assignment_return_outlined,'devoluciones'),
+        ],
         const SizedBox(height: 12),
       ],
       if (rol == 'Administrador') ...[
         encabezado('Administración', 'Datos y ajustes de la empresa.'),
         if (!widget.modoLocal) modulo('Personal', 'Administrar cuentas, roles y permisos', Icons.manage_accounts_outlined, 'personal'),
         modulo('Configuración', 'Datos de empresa y delivery', Icons.settings_outlined, 'configuracion'),
-        modulo('Auditoría', 'Historial de acciones administrativas', Icons.history_rounded, 'auditoria'),
+        modulo('Historial de actividades', 'Registro de acciones administrativas', Icons.history_rounded, 'auditoria'),
         if(widget.modoLocal) ...[
           Card(child:ListTile(leading:const Icon(Icons.lock_outline),title:const Text('Cambiar contraseña administrativa'),
             subtitle:const Text('Protege el acceso del propietario'),onTap:guardando?null:cambiarClaveAdmin)),
@@ -1684,6 +1729,7 @@ class _AdminMobileDashboardScreenState
         if (permitido('clientes')) modulo('Clientes', 'Administrar cuentas y datos', Icons.people_outline, 'clientes'),
         if (permitido('inventario')) modulo('Movimientos de stock', 'Consultar el kardex', Icons.warehouse_outlined, 'inventario'),
         if (permitido('reportes')) modulo('Reportes de ventas', 'Consultar estadísticas reales', Icons.bar_chart_rounded, 'reportes'),
+        if(widget.modoLocal && rol=='Administrador') modulo('Caja','Controlar el efectivo de la tienda',Icons.point_of_sale_rounded,'caja'),
         const SizedBox(height: 12),
         encabezado('Últimos pedidos',
           'Consulta los movimientos más recientes.'),
@@ -1723,6 +1769,7 @@ class _AdminMobileDashboardScreenState
               Text(p['nombre_marca'].toString() + ' · ' +
                   p['nombre_categoria'].toString(),
                   style: const TextStyle(fontSize: 12)),
+              if((p['codigo_barras']??'').toString().isNotEmpty) Text('Código: ${p['codigo_barras']}'),
               Text('S/ ' + p['precio'].toString(), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
               Text('Stock: ' + p['stock'].toString() + (nivelStock(p)==0?' · Agotado':nivelStock(p)==1?' · Bajo':' · Disponible'),
                 style: TextStyle(color: nivelStock(p)==2 ? AppColors.success : nivelStock(p)==0 ? AppColors.danger : AppColors.goldDark, fontWeight: FontWeight.w700)),
@@ -1995,8 +2042,54 @@ class _AdminMobileDashboardScreenState
           label: const Text('Editar datos de la empresa')),
       ];
     }
+    if(vista=='caja') {
+      final caja=datos['caja'] is Map?Map<String,dynamic>.from(datos['caja'] as Map):null;
+      final movs=((datos['movimientos'] as List?)??const []).whereType<Map>();
+      return [
+        encabezado('Control de caja','Solo efectivo confirmado. Los pagos digitales no aumentan el dinero físico.'),
+        if(caja==null) ...[
+          registro('Caja cerrada','Abre una nueva caja con el efectivo inicial.',Icons.point_of_sale_rounded),
+          botonAgregar('Abrir caja',()=>formularioCaja('caja_abrir')),
+        ]else ...[
+          registro('Efectivo esperado','Fondo: ${monedaComercial(caja['fondo'])}\nCobros: ${monedaComercial(caja['cobros_efectivo'])}\nOtros ingresos: ${monedaComercial(caja['ingresos'])}\nGastos: ${monedaComercial(caja['gastos'])}\nReembolsos: ${monedaComercial(caja['reembolsos'])}',
+              Icons.account_balance_wallet_outlined,cifra:monedaComercial(caja['esperado'])),
+          Wrap(spacing:8,runSpacing:8,children:[
+            FilledButton.icon(onPressed:guardando?null:()=>formularioCaja('caja_movimiento',caja),icon:const Icon(Icons.swap_vert),label:const Text('Registrar movimiento')),
+            OutlinedButton.icon(onPressed:guardando?null:()=>formularioCaja('caja_cerrar',caja),icon:const Icon(Icons.lock_outline),label:const Text('Cerrar caja')),
+          ]),
+          encabezado('Movimientos de caja','Ingresos, gastos y reembolsos registrados.'),
+          for(final m in movs) registro('${m['tipo']} · ${m['motivo']}',m['fecha'].toString(),Icons.receipt_outlined,cifra:monedaComercial(m['monto'])),
+          if(movs.isEmpty) const Text('Sin movimientos manuales.'),
+        ],
+        const SizedBox(height:12),
+        encabezado('Cierres anteriores','Cada cierre conserva el importe esperado y el contado.'),
+        for(final c in items.where((p)=>p['estado']=='Cerrada')) registro('Caja #${c['id_caja']}','${c['fecha_apertura']} — ${c['fecha_cierre']}\nEsperado: ${monedaComercial(c['esperado'])}\nContado: ${monedaComercial(c['contado'])}',Icons.history,cifra:'Diferencia: ${monedaComercial(c['diferencia'])}'),
+      ];
+    }
+    if(vista=='finanzas') return [
+      encabezado('Finanzas','Resumen de operaciones comerciales registradas; no representa utilidad contable.'),
+      Wrap(spacing:6,children:[
+        for(final op in const {'hoy':'Hoy','semana':'7 días','mes':'Mes','anio':'Año'}.entries)
+          ChoiceChip(label:Text(op.value),selected:periodoGraficas==op.key,onSelected:(_){
+            if(guardando)return;
+            setState(()=>periodoGraficas=op.key);cargar();
+          }),
+      ]),
+      for(final m in const {'ventas':'Ventas brutas','cobros':'Cobros confirmados','reembolsos':'Reembolsos registrados','gastos':'Gastos de caja','otros_ingresos':'Otros ingresos de caja','compras':'Compras registradas (no necesariamente pagadas)','flujo':'Flujo registrado (sin pagos de compras no registrados)'}.entries)
+        registro(m.value,'Periodo seleccionado',Icons.account_balance_wallet_outlined,cifra:monedaComercial(datos[m.key])),
+      encabezado('Cuentas por cobrar','Saldos actuales de todos los pedidos activos.'),
+      registro('Saldo pendiente total','Sin pedidos cancelados o devueltos.',Icons.payments_outlined,cifra:monedaComercial(datos['por_cobrar'])),
+      for(final p in items) registro(p['nombre'].toString(),'${p['pedidos']} pedido(s) con saldo',Icons.person_outline,cifra:monedaComercial(p['saldo'])),
+      if(items.isEmpty) const Text('No hay cuentas por cobrar.'),
+    ];
+    if(vista=='devoluciones') return [
+      encabezado('Devoluciones','Devolución completa de pedidos pagados y entregados. Solo repuestos que puedan volver a venderse.'),
+      botonAgregar('Registrar devolución completa',registrarDevolucion),
+      for(final p in items) registro('Devolución #${p['id_devolucion']} · Pedido #${p['id_pedido']}','${p['fecha']}\n${p['motivo']}',Icons.assignment_return_outlined,cifra:monedaComercial(p['total'])),
+      if(items.isEmpty) const Text('No hay devoluciones registradas.'),
+    ];
     if (vista == 'auditoria') return [
-      encabezado('Auditoría','Últimas acciones registradas. No incluye contraseñas ni tokens.'),
+      encabezado('Historial de actividades','Últimas acciones registradas. No incluye contraseñas ni tokens.'),
       if(ArchivosComerciales.disponible) OutlinedButton.icon(onPressed:guardando?null:()=>exportarCsv('auditoria'),icon:const Icon(Icons.download_outlined),label:const Text('Exportar historial CSV')),
       for(final p in items) registro((p['accion']??'Acción').toString().replaceAll('_',' '),
         '${p['fecha']} · ${p['actor'] ?? p['usuario'] ?? 'Personal'}\n${p['referencias'] ?? p['detalle'] ?? ''}',Icons.history_rounded),
@@ -2080,6 +2173,7 @@ class _ProductoEditorState extends State<_ProductoEditor> {
     valores = {
       'id_producto': p['id_producto'] ?? 0,
       'nombre_producto': p['nombre_producto'] ?? '',
+      if(widget.modoLocal)'codigo_barras':p['codigo_barras']??'',
       'descripcion': p['descripcion'] ?? '',
       'precio': p['precio']?.toString() ?? '',
       'precio_oferta': p['precio_oferta']?.toString() ?? '',
@@ -2140,6 +2234,7 @@ class _ProductoEditorState extends State<_ProductoEditor> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 campo('Nombre', 'nombre_producto', requerido: true),
+                if(widget.modoLocal) campo('Código de producto / barras (opcional)','codigo_barras'),
                 DropdownButtonFormField<String>(
                   initialValue: valores['id_categoria'].toString(),
                   isExpanded: true,

@@ -13,6 +13,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../data/productos_data.dart';
 import 'offline_database.dart';
+import 'caja_comercial.dart';
 
 /// Dashboard 100% independiente de Internet y de XAMPP.
 /// La base SQLite del Samsung NO es la base MySQL de la laptop.
@@ -416,6 +417,10 @@ class AdminOfflineRepository {
         ]..sort((a,b) => (b['fecha'] ?? '').toString().compareTo((a['fecha'] ?? '').toString())),
       }};
     }
+    if (vista == 'caja') return CajaComercial.consultar(base);
+    if (vista == 'finanzas') return CajaComercial.finanzas(base,periodo);
+    if (vista == 'devoluciones') return {'estado':true,'items':_filas(base,'devoluciones').reversed.toList(),
+      'elegibles':pedidos.where((p)=>p['estado_pedido']=='Completado').toList()};
     if (vista == 'auditoria') return {'estado':true,'items':_filas(base,'auditoria').reversed.take(500).toList()};
     if (vista == 'catalogos') return {
       'estado': true, 'categorias': categorias, 'marcas': marcas,
@@ -495,8 +500,8 @@ class AdminOfflineRepository {
           .map((p) => _entero(p['id_pedido'])).toSet();
       for (final p in pagos) {
         if (p['estado_pago'] != 'Pagado' || !idsActivos.contains(_entero(p['id_pedido'])) ||
-            !enPeriodo(p['fecha_pago'])) continue;
-        final fecha = p['fecha_pago'].toString().substring(0,10);
+            !enPeriodo(p['fecha_confirmacion']??p['fecha_pago'])) continue;
+        final fecha = (p['fecha_confirmacion']??p['fecha_pago']).toString().substring(0,10);
         diario.putIfAbsent(fecha, () => {'fecha':fecha,'pedidos':0,'ventas':0.0,'cobros':0.0});
         diario[fecha]!['cobros'] = (diario[fecha]!['cobros'] as double) + _decimal(p['monto']);
       }
@@ -599,7 +604,7 @@ class AdminOfflineRepository {
     final index = pedidos.indexWhere((p) => _entero(p['id_pedido']) == pedidoId);
     if (index < 0) throw StateError('Pedido no encontrado');
     final pedido = pedidos[index];
-    if (['Cancelado','Completado','Enviado']
+    if (['Cancelado','Completado','Enviado','Devuelto']
         .contains(pedido['estado_pedido'])) return;
     final pagado = _filas(base, 'pagos').where((p) =>
         _entero(p['id_pedido']) == pedidoId &&
@@ -648,6 +653,61 @@ class AdminOfflineRepository {
     final mensaje = <String, dynamic>{
       'estado': true, 'mensaje': 'Guardado en SQLite del celular (no en MySQL)',
     };
+    if (['caja_abrir','caja_movimiento','caja_cerrar'].contains(accion)) {
+      if(actor!='Administrador')throw StateError('Acceso exclusivo de administración');
+      return CajaComercial.operar(base,datos,()=>_id(base),ahora);
+    }
+    if (accion == 'devolucion_total') {
+      if(actor!='Administrador')throw StateError('Acceso exclusivo de administración');
+      final id=_entero(datos['id_pedido']);
+      final motivo=datos['motivo']?.toString().trim()??'';
+      if(motivo.isEmpty||motivo.length>180)throw StateError('Indica el motivo de devolución');
+      if(datos['reembolso_confirmado']!=true)throw StateError('Confirma el reembolso realizado');
+      final pedidos=_filas(base,'pedidos');
+      final i=pedidos.indexWhere((p)=>_entero(p['id_pedido'])==id);
+      if(i<0||pedidos[i]['estado_pedido']!='Completado')throw StateError('Solo se devuelven pedidos completados');
+      final pagos=_filas(base,'pagos');
+      final confirmados=pagos.where((p)=>_entero(p['id_pedido'])==id&&p['estado_pago']=='Pagado').toList();
+      final total=CajaComercial.centimos(pedidos[i]['total']);
+      final cobrado=confirmados.fold<int>(0,(a,p)=>a+CajaComercial.centimos(p['monto']));
+      if(total<=0||cobrado!=total)throw StateError('El pedido debe estar pagado íntegramente');
+      final efectivo=confirmados.where((p)=>p['metodo_pago']=='Efectivo')
+          .fold<int>(0,(a,p)=>a+CajaComercial.centimos(p['monto']));
+      final productos=_filas(base,'productos');
+      final lineas=_filas(base,'detalle_pedido').where((p)=>_entero(p['id_pedido'])==id).toList();
+      if(lineas.isEmpty)throw StateError('El pedido no tiene detalle');
+      for(final linea in lineas){
+        final prod=_entero(linea['id_producto']);
+        final pos=productos.indexWhere((p)=>_entero(p['id_producto'])==prod);
+        final cantidad=_entero(linea['cantidad']);
+        if(pos<0||cantidad<=0)throw StateError('Detalle de producto inválido');
+        final antes=_entero(productos[pos]['stock']);
+        final despues=antes+cantidad;
+        productos[pos]['stock']=despues;
+        _movimiento(base,prod,antes,despues,'Devolución completa #$id');
+      }
+      final codigo=_id(base);
+      if(efectivo>0){
+        final caja=CajaComercial.abierta(base);
+        if(caja==null)throw StateError('Abre caja para registrar el reembolso en efectivo');
+        CajaComercial.movimiento(base,caja,_id(base),'Reembolso',efectivo,'Devolución #$codigo · Pedido #$id',ahora);
+      }
+      final devoluciones=_filas(base,'devoluciones');
+      devoluciones.add({'id_devolucion':codigo,'id_pedido':id,'fecha':ahora,'motivo':motivo,
+        'total':CajaComercial.soles(total),'efectivo':CajaComercial.soles(efectivo),
+        'otros_medios':CajaComercial.soles(total-efectivo),'lineas':lineas});
+      base['devoluciones']=devoluciones;
+      pedidos[i]['estado_pedido']='Devuelto';
+      pedidos[i]['fecha_actualizacion']=ahora;
+      for(final pago in pagos.where((p)=>_entero(p['id_pedido'])==id&&p['estado_pago']=='Pendiente')){
+        pago['estado_pago']='Rechazado';
+      }
+      base['pedidos']=pedidos;
+      base['pagos']=pagos;
+      base['productos']=productos;
+      return {...mensaje,'mensaje':'Devolución registrada, stock repuesto y reembolso contabilizado',
+        'id_devolucion':codigo,'total':CajaComercial.soles(total)};
+    }
     if (accion == 'soporte_crear') {
       final id = _entero(datos['id_usuario']);
       final asunto = (datos['asunto'] ?? '').toString().trim();
@@ -746,6 +806,671 @@ class AdminOfflineRepository {
       final i = productos.indexWhere((p) => _entero(p['id_producto'])==id);
       if (id > 0 && i < 0) throw StateError('Producto no encontrado');
       final idReal = i >= 0 ? id : _id(base);
+      final codigo=(datos['codigo_barras']??(i>=0?productos[i]['codigo_barras']:'')??'').toString().trim();
+      if(codigo.isNotEmpty&&(!RegExp(r'^[A-Za-z0-9._-]{1,64} = i >= 0 ? _entero(productos[i]['stock']) : 0;
+      final producto = <String, dynamic>{
+        'id_producto': idReal, 'id_categoria': cat, 'id_marca': marca,
+        'codigo_barras':codigo,
+        if(i>=0 && productos[i]['archivado']==true) 'archivado':true,
+        'nombre_producto': nombre,
+        'descripcion': datos['descripcion'] ?? '',
+        'tipo_vehiculo': datos['tipo_vehiculo'] ?? 'Motocicleta / Motokar',
+        'compatibilidad': datos['compatibilidad'] ?? '',
+        'precio': precio, 'precio_oferta': oferta,
+        'stock': stock, 'stock_minimo': stockMinimo,
+        'imagen_url': datos['imagen_url'] ?? '',
+      };
+      if (i < 0) { productos.add(producto); } else { productos[i] = producto; }
+      base['productos'] = productos;
+      _movimiento(base, idReal, previo, stock,
+          i < 0 ? 'Nuevo producto local' : 'Edición de producto local');
+      return mensaje;
+    }
+    if (accion == 'producto_archivar') {
+      final id = _entero(datos['id_producto']);
+      final productos = _filas(base,'productos');
+      final index = productos.indexWhere((p)=>
+          _entero(p['id_producto']) == id && p['archivado'] != true);
+      if (index < 0) throw StateError('Producto no encontrado');
+      productos[index]['archivado'] = true;
+      base['productos'] = productos;
+      return {...mensaje, 'mensaje': 'Producto archivado en SQLite'};
+    }
+    if (accion == 'inventario_movimiento') {
+      final id = _entero(datos['id_producto']);
+      final cambio = _entero(datos['cantidad']);
+      final tipo = (datos['tipo_movimiento'] ?? datos['tipo'])
+          ?.toString() ?? '';
+      final lista = _filas(base, 'productos');
+      final i = lista.indexWhere((p) => _entero(p['id_producto']) == id);
+      if (i < 0 || cambio <= 0 || !['Entrada','Salida'].contains(tipo)) {
+        throw StateError('Movimiento inválido');
+      }
+      final antes = _entero(lista[i]['stock']);
+      final nuevo = tipo == 'Entrada' ? antes + cambio : antes - cambio;
+      if (nuevo < 0) throw StateError('Stock insuficiente');
+      lista[i]['stock'] = nuevo;
+      base['productos'] = lista;
+      _movimiento(base, id, antes, nuevo,
+          (datos['motivo'] ?? 'Ajuste local').toString());
+      return mensaje;
+    }
+    if (accion == 'cliente_guardar' || accion == 'proveedor_guardar') {
+      final cliente = accion == 'cliente_guardar';
+      final tabla = cliente ? 'clientes' : 'proveedores';
+      final idCol = cliente ? 'id_usuario' : 'id_proveedor';
+      final id = _entero(datos[idCol] ?? 0);
+      final nombre = (datos[cliente ? 'nombres' : 'razon_social'] ?? '')
+          .toString().trim();
+      if (nombre.isEmpty) throw StateError('Completa el nombre');
+      final lista = _filas(base, tabla);
+      final i = lista.indexWhere((p) => _entero(p[idCol]) == id);
+      if (id > 0 && i < 0) throw StateError('Registro no encontrado');
+      if (cliente) {
+        final email = (datos['correo'] ?? '').toString().trim().toLowerCase();
+        if (!email.contains('@')) throw StateError('Correo no válido');
+        if (email == correoAdministrador) {
+          throw StateError('Este correo está reservado para administración.');
+        }
+        if (lista.any((p) => p['correo']==email && _entero(p[idCol])!=id)) {
+          throw StateError('Correo ya registrado');
+        }
+      }
+      final nuevo = <String, dynamic>{
+        ...?(i >= 0 ? lista[i] : null),
+        ...datos,
+        if (cliente) 'apellidos': datos['apellidos'] ?? '',
+        if (cliente) 'telefono': datos['telefono'] ?? '',
+        idCol: i >= 0 ? id : _id(base),
+        'estado': (datos['estado'] ?? (i>=0 ? lista[i]['estado'] : 'Activo')),
+      };
+      nuevo.remove('accion');
+      nuevo.remove('contrasena');
+      if (cliente) {
+        nuevo['correo'] = nuevo['correo'].toString().trim().toLowerCase();
+        final contrasena = datos['contrasena']?.toString() ?? '';
+        if (contrasena.isNotEmpty) {
+          if (contrasena.length < 8 || contrasena.length > 128) {
+            throw StateError('La contraseña local requiere entre 8 y 128 caracteres');
+          }
+          final random = Random.secure();
+          final salt = base64Encode(List<int>.generate(24,
+              (_) => random.nextInt(256)));
+          final accesos = _filas(base, 'accesos_clientes');
+          accesos.removeWhere((p) =>
+              _entero(p['id_usuario']) == _entero(nuevo['id_usuario']));
+          accesos.add({
+            'id_usuario': nuevo['id_usuario'],
+            'salt': salt, 'hash': _hash(contrasena, salt),
+          });
+          base['accesos_clientes'] = accesos;
+        }
+      }
+      if (i < 0) { lista.add(nuevo); } else { lista[i] = nuevo; }
+      base[tabla] = lista;
+      return mensaje;
+    }
+    if (accion == 'cliente_estado') {
+      final id = _entero(datos['id_usuario']);
+      final estado = datos['estado'] ?? datos['estado_usuario'];
+      if (!['Activo','Bloqueado'].contains(estado)) {
+        throw StateError('Estado inválido');
+      }
+      final lista = _filas(base, 'clientes');
+      final i = lista.indexWhere((p) => _entero(p['id_usuario'])==id);
+      if (i < 0) throw StateError('Cliente no encontrado');
+      lista[i]['estado'] = estado;
+      base['clientes'] = lista;
+      return mensaje;
+    }
+    if (accion == 'proveedor_eliminar') {
+      final id = _entero(datos['id_proveedor']);
+      if (_filas(base, 'compras').any((p) =>
+          _entero(p['id_proveedor']) == id)) {
+        throw StateError('Proveedor con compras asociadas');
+      }
+      final lista = _filas(base, 'proveedores');
+      lista.removeWhere((p) => _entero(p['id_proveedor']) == id);
+      base['proveedores'] = lista;
+      return mensaje;
+    }
+    if (accion == 'direccion_guardar') {
+      final id = _entero(datos['id_direccion'] ?? 0);
+      final cliente = _entero(datos['id_usuario']);
+      if (!_filas(base,'clientes').any((p) =>
+          _entero(p['id_usuario']) == cliente)) {
+        throw StateError('Cliente no encontrado');
+      }
+      final detalle = (datos['direccion_detalle'] ?? '').toString().trim();
+      if (detalle.isEmpty) throw StateError('Escribe la dirección');
+      final lista = _filas(base,'direcciones');
+      final i = lista.indexWhere((p) => _entero(p['id_direccion'])==id);
+      if (id > 0 && (i < 0 || _entero(lista[i]['id_usuario']) != cliente)) {
+        throw StateError('Dirección no disponible para este cliente');
+      }
+      if (i >= 0 && _filas(base,'pedidos').any((p) => _entero(p['id_direccion']) == id)) {
+        throw StateError('Dirección usada en un pedido. Agrega una nueva para conservar el historial.');
+      }
+      final nuevo = <String,dynamic>{...datos,
+        'id_direccion': i>=0?id:_id(base)};
+      nuevo.remove('accion');
+      if (i < 0) { lista.add(nuevo); } else { lista[i]=nuevo; }
+      base['direcciones']=lista;
+      return {...mensaje, 'id_direccion': nuevo['id_direccion']};
+    }
+    if (accion == 'direccion_eliminar') {
+      final id = _entero(datos['id_direccion']);
+      if (_filas(base,'pedidos').any((p) =>
+          _entero(p['id_direccion'])==id)) {
+        throw StateError('Dirección asociada a un pedido');
+      }
+      final lista=_filas(base,'direcciones');
+      if (datos.containsKey('id_usuario') && !lista.any((p) =>
+          _entero(p['id_direccion']) == id &&
+          _entero(p['id_usuario']) == _entero(datos['id_usuario']))) {
+        throw StateError('Dirección no disponible');
+      }
+      lista.removeWhere((p)=>_entero(p['id_direccion'])==id);
+      base['direcciones']=lista;
+      return mensaje;
+    }
+    if (accion == 'pedido_manual' || accion == 'compra_registrar') {
+      final compra = accion=='compra_registrar';
+      final personaId = _entero(datos[compra ? 'id_proveedor':'id_usuario']);
+      final tablaPersona = compra ? 'proveedores':'clientes';
+      final idCol = compra ? 'id_proveedor':'id_usuario';
+      if (!_filas(base,tablaPersona).any((p) =>
+          _entero(p[idCol])==personaId && p['estado']=='Activo')) {
+        throw StateError('Cliente o proveedor no disponible');
+      }
+      final items = datos['items'];
+      if (items is! List || items.isEmpty || items.length>50) {
+        throw StateError('Agrega al menos un repuesto');
+      }
+      final productos=_filas(base,'productos');
+      final lineas=<Map<String,dynamic>>[];
+      final distintos=<int>{};
+      var total=0.0;
+      for (final item in items) {
+        if (item is! Map) throw StateError('Detalle inválido');
+        final idProducto=_entero(item['id_producto']);
+        final cantidad=_entero(item['cantidad']);
+        final pos=productos.indexWhere((p) =>
+          _entero(p['id_producto'])==idProducto &&
+          p['archivado'] != true);
+        if (cantidad<=0 || cantidad>100000 || pos<0 ||
+          !distintos.add(idProducto)) {
+          throw StateError('Repuesto o cantidad inválidos/duplicados');
+        }
+        final p=productos[pos];
+        final anterior=_entero(p['stock']);
+        if (!compra && anterior<cantidad) {
+          throw StateError('Stock insuficiente: ' +
+              p['nombre_producto'].toString());
+        }
+        final precio = compra ? _decimal(item['precio_compra'])
+          : (_decimal(p['precio_oferta'])>0 &&
+               _decimal(p['precio_oferta']) < _decimal(p['precio'])
+            ? _decimal(p['precio_oferta']) : _decimal(p['precio']));
+        if (precio.isNaN || precio < 0 || precio > 10000000) {
+          throw StateError('Precio inválido');
+        }
+        final parcial=double.parse((precio*cantidad).toStringAsFixed(2));
+        total+=parcial;
+        lineas.add({
+          'id_producto': idProducto, 'nombre_producto': p['nombre_producto'],
+          'cantidad': cantidad, 'precio_unitario': precio,
+          'precio_compra': precio, 'subtotal': parcial,
+          'stock_anterior': anterior,
+        });
+      }
+      final entrega=datos['tipo_entrega']??'Recojo en tienda';
+      if (!compra && !['Delivery','Recojo en tienda'].contains(entrega)) {
+        throw StateError('Tipo de entrega inválido');
+      }
+      if (!compra && !['Efectivo','Yape','Plin','Transferencia']
+          .contains(datos['metodo_pago'])) {
+        throw StateError('Método de pago inválido');
+      }
+      final direccionId=_entero(datos['id_direccion']??0);
+      if (!compra && entrega=='Delivery') {
+        if (!_filas(base,'direcciones').any((d)=>
+            _entero(d['id_direccion'])==direccionId &&
+            _entero(d['id_usuario'])==personaId)) {
+          throw StateError('Elige una dirección válida del cliente');
+        }
+        final config=Map<String,dynamic>.from(base['configuracion'] as Map);
+        final costo=_decimal(config['costo_delivery']);
+        total+=costo.isNaN?0:costo;
+      }
+      total=double.parse(total.toStringAsFixed(2));
+      if (!compra && datos.containsKey('total_confirmado')) {
+        final confirmado = _decimal(datos['total_confirmado']);
+        if (!confirmado.isFinite || (confirmado-total).abs() >= 0.005) {
+          throw StateError('El precio o costo de entrega cambió. Revisa el total y confirma nuevamente.');
+        }
+      }
+      final idPedido=_id(base);
+      if (compra) {
+        final compras=_filas(base,'compras');
+        compras.add({'id_compra':idPedido,'id_proveedor':personaId,
+          'fecha_compra':ahora, 'total':total,'estado':'Registrado'});
+        base['compras']=compras;
+      } else {
+        final cliente=_filas(base,'clientes').firstWhere((p)=>
+            _entero(p['id_usuario'])==personaId);
+        final pedidos=_filas(base,'pedidos');
+        pedidos.add({
+          'id_pedido':idPedido,'id_usuario':personaId,
+          'id_direccion':entrega=='Delivery'?direccionId:null,
+          'fecha_pedido':ahora,'estado_pedido':'Pendiente','total':total,
+          'tipo_entrega':entrega,'nombres':cliente['nombres'],
+          'apellidos':cliente['apellidos']??'','correo':cliente['correo']??'',
+        });
+        base['pedidos']=pedidos;
+        final pagos=_filas(base,'pagos');
+        pagos.add({'id_pago':_id(base),'id_pedido':idPedido,'monto':total,
+          'metodo_pago':datos['metodo_pago']??'Efectivo',
+          'estado_pago':'Pendiente','fecha_pago':ahora});
+        base['pagos']=pagos;
+      }
+      final detalles=_filas(base,compra?'detalle_compra':'detalle_pedido');
+      for (final item in lineas) {
+        final pos=productos.indexWhere((p)=>_entero(p['id_producto'])==
+            _entero(item['id_producto']));
+        final previo=_entero(productos[pos]['stock']);
+        final nuevo=compra?previo+_entero(item['cantidad'])
+            :previo-_entero(item['cantidad']);
+        productos[pos]['stock']=nuevo;
+        _movimiento(base,_entero(item['id_producto']),previo,nuevo,
+          (compra?'Compra local #':'Venta local #')+idPedido.toString());
+        detalles.add({...item,
+          compra?'id_compra':'id_pedido':idPedido});
+      }
+      base['productos']=productos;
+      base[compra?'detalle_compra':'detalle_pedido']=detalles;
+      return {...mensaje, compra?'id_compra':'id_pedido':idPedido,
+        'total':total};
+    }
+    if (accion == 'compra_estado') {
+      final id = _entero(datos['id_compra']);
+      final nuevo = (datos['estado'] ?? '').toString();
+      if (!['Registrado', 'Anulado'].contains(nuevo)) {
+        throw StateError('Estado de compra inválido');
+      }
+      final compras = _filas(base, 'compras');
+      final index = compras.indexWhere((p) => _entero(p['id_compra'])==id);
+      if (index < 0) throw StateError('Compra no encontrada');
+      if (compras[index]['estado'] == nuevo) {
+        throw StateError('La compra ya tiene ese estado');
+      }
+      final productos = _filas(base,'productos');
+      final cambios = <Map<String,int>>[];
+      for (final detalle in _filas(base,'detalle_compra')
+          .where((p)=>_entero(p['id_compra'])==id)) {
+        final prodId = _entero(detalle['id_producto']);
+        final i = productos.indexWhere((p)=>
+          _entero(p['id_producto'])==prodId);
+        if (i < 0) throw StateError('Producto de compra no encontrado');
+        final previo = _entero(productos[i]['stock']);
+        final cambio = _entero(detalle['cantidad']);
+        final actual = nuevo == 'Anulado'
+            ? previo - cambio : previo + cambio;
+        if (actual < 0) {
+          throw StateError('Stock insuficiente para anular esta compra');
+        }
+        cambios.add({'id':prodId,'index':i,'antes':previo,'nuevo':actual});
+      }
+      for (final item in cambios) {
+        productos[item['index']!]['stock']=item['nuevo']!;
+        _movimiento(base,item['id']!,item['antes']!,item['nuevo']!,
+          (nuevo=='Anulado'?'Anular compra local #'
+            :'Reactivar compra local #')+id.toString());
+      }
+      compras[index]['estado']=nuevo;
+      base['compras']=compras;
+      base['productos']=productos;
+      return mensaje;
+    }
+    if (accion == 'pedido_estado' || accion == 'pedido_cancelar' || accion == 'cliente_cancelar_pedido') {
+      final id=_entero(datos['id_pedido']);
+      final pedidos=_filas(base,'pedidos');
+      final index=pedidos.indexWhere((p)=>_entero(p['id_pedido'])==id);
+      if (index<0) throw StateError('Pedido no encontrado');
+      final pedido=pedidos[index];
+      final anterior=pedido['estado_pedido'].toString();
+      if (accion == 'cliente_cancelar_pedido' &&
+          (_entero(pedido['id_usuario']) != _entero(datos['id_usuario']) ||
+          anterior != 'Pendiente' || !_filas(base,'clientes').any((p) =>
+            _entero(p['id_usuario']) == _entero(datos['id_usuario']) &&
+            p['estado'] == 'Activo'))) {
+        throw StateError('Solo puedes cancelar tus pedidos pendientes');
+      }
+      final nuevo=accion=='pedido_cancelar' || accion=='cliente_cancelar_pedido'?'Cancelado':
+        datos['estado_pedido'].toString();
+      final transiciones={
+        'Pendiente':['Procesando','Cancelado'],
+        'Pagado':['Procesando','Enviado'],
+        'Procesando':['Enviado','Cancelado'],
+        'Enviado':['Completado'],
+      };
+      if (!(transiciones[anterior]??[]).contains(nuevo)) {
+        throw StateError('Cambio de estado no permitido');
+      }
+      if (nuevo=='Cancelado') {
+        if (_filas(base,'pagos').any((p)=>
+            _entero(p['id_pedido'])==id && p['estado_pago']=='Pagado')) {
+          throw StateError('La venta ya recibió pagos');
+        }
+        final productos=_filas(base,'productos');
+        for (final linea in _filas(base,'detalle_pedido').where(
+            (l)=>_entero(l['id_pedido'])==id)) {
+          final prodId=_entero(linea['id_producto']);
+          final pos=productos.indexWhere((p)=>
+              _entero(p['id_producto'])==prodId);
+          if (pos<0) throw StateError('Producto no encontrado');
+          final antes=_entero(productos[pos]['stock']);
+          final despues=antes+_entero(linea['cantidad']);
+          productos[pos]['stock']=despues;
+          _movimiento(base,prodId,antes,despues,
+            'Devolución por cancelación local #'+id.toString());
+        }
+        base['productos']=productos;
+        final pagos = _filas(base,'pagos');
+        for (final p in pagos.where((p) => _entero(p['id_pedido']) == id && p['estado_pago'] == 'Pendiente')) {
+          p['estado_pago'] = 'Rechazado';
+        }
+        base['pagos'] = pagos;
+      }
+      if (nuevo=='Completado') {
+        final pagado=_filas(base,'pagos').where((p)=>
+            _entero(p['id_pedido'])==id && p['estado_pago']=='Pagado')
+          .fold<double>(0,(a,p)=>a+_decimal(p['monto']));
+        if (pagado+0.009<_decimal(pedido['total'])) {
+          throw StateError('Pedido tiene saldo sin pagar');
+        }
+      }
+      pedidos[index]['estado_pedido']=nuevo;
+      pedidos[index]['fecha_actualizacion']=ahora;
+      base['pedidos']=pedidos;
+      return mensaje;
+    }
+    if (accion == 'pago_manual' || accion == 'pago_estado' ||
+        accion == 'pago_confirmar') {
+      final pagos=_filas(base,'pagos');
+      final nuevo=accion=='pago_manual';
+      final idPago=_entero(datos['id_pago']);
+      final index=pagos.indexWhere((p)=>_entero(p['id_pago'])==idPago);
+      if (!nuevo && index<0) throw StateError('Pago no encontrado');
+      final pedidoId=nuevo?_entero(datos['id_pedido'])
+          :_entero(pagos[index]['id_pedido']);
+      final pedido=_filas(base,'pedidos').where((p)=>
+          _entero(p['id_pedido'])==pedidoId);
+      if (pedido.isEmpty || ['Cancelado','Devuelto'].contains(pedido.first['estado_pedido'])) {
+        throw StateError('Pedido no encontrado o cancelado');
+      }
+      final estadoPago=accion=='pago_confirmar'?'Pagado':
+          (datos['estado_pago']??'Pendiente').toString();
+      if (!['Pendiente','Pagado','Rechazado'].contains(estadoPago)) {
+        throw StateError('Estado inválido');
+      }
+      final monto=nuevo?_decimal(datos['monto']):_decimal(pagos[index]['monto']);
+      if (monto.isNaN || monto<=0) throw StateError('Monto inválido');
+      if (nuevo && !['Efectivo','Yape','Plin','Transferencia']
+          .contains(datos['metodo_pago'])) {
+        throw StateError('Método no válido');
+      }
+      final pagado=pagos.where((p)=>
+          _entero(p['id_pedido'])==pedidoId &&
+          p['estado_pago']=='Pagado' &&
+          (nuevo || _entero(p['id_pago'])!=idPago))
+        .fold<double>(0,(a,p)=>a+_decimal(p['monto']));
+      if (estadoPago=='Pagado' &&
+          pagado+monto>_decimal(pedido.first['total'])+0.009) {
+        throw StateError('El pago excede el saldo');
+      }
+      if (!nuevo && pagos[index]['estado_pago']=='Pagado' && estadoPago!='Pagado' &&
+          pagos[index]['id_caja']!=null) {
+        final caja=CajaComercial.abierta(base);
+        if(caja==null||_entero(caja['id_caja'])!=_entero(pagos[index]['id_caja'])) {
+          throw StateError('El pago pertenece a una caja cerrada. Conserva su historial.');
+        }
+      }
+      final registro=nuevo?<String,dynamic>{'id_pago':_id(base),'id_pedido':pedidoId,
+        'monto':monto,'metodo_pago':datos['metodo_pago'],'fecha_pago':ahora}:pagos[index];
+      final cambioConfirmado=estadoPago=='Pagado'&&registro['estado_pago']!='Pagado';
+      if(cambioConfirmado){
+        registro['fecha_confirmacion']=ahora;
+        if(registro['metodo_pago']=='Efectivo'){
+          final caja=CajaComercial.abierta(base);
+          if(caja!=null)registro['id_caja']=caja['id_caja'];
+        }
+      }else if(estadoPago!='Pagado'){
+        registro.remove('id_caja');
+        registro.remove('fecha_confirmacion');
+      }
+      registro['estado_pago']=estadoPago;
+      if(nuevo)pagos.add(registro);else pagos[index]=registro;
+      base['pagos']=pagos;
+      _sincronizarPago(base,pedidoId);
+      return mensaje;
+    }
+    if (accion == 'comprobante_emitir') {
+      final idPedido = _entero(datos['id_pedido']);
+      final tipo = datos['tipo_comprobante']?.toString() ?? '';
+      if (idPedido <= 0 || !['Boleta','Factura'].contains(tipo)) {
+        throw StateError('Selecciona un pedido y un tipo de comprobante');
+      }
+      final pedidos = _filas(base,'pedidos');
+      final encontrados = pedidos.where((p) =>
+          _entero(p['id_pedido']) == idPedido);
+      if (encontrados.isEmpty ||
+          ['Cancelado','Devuelto'].contains(encontrados.first['estado_pedido'])) {
+        throw StateError('Pedido no disponible para comprobante');
+      }
+      final pedido = encontrados.first;
+      final total = _decimal(pedido['total']);
+      final abonado = _filas(base,'pagos').where((p) =>
+          _entero(p['id_pedido']) == idPedido &&
+          p['estado_pago'] == 'Pagado').fold<double>(0,
+            (a,p) => a+_decimal(p['monto']));
+      if (!total.isFinite || total <= 0 || abonado+0.009 < total) {
+        throw StateError('Primero confirma el pago íntegro del pedido');
+      }
+      final comprobantes = _filas(base, 'comprobantes');
+      if (comprobantes.any((p)=>
+          _entero(p['id_pedido']) == idPedido &&
+          p['tipo_comprobante'] == tipo)) {
+        throw StateError('Ya existe un comprobante local de ese tipo');
+      }
+      final serie = tipo == 'Boleta' ? 'B001' : 'F001';
+      var correlativo = 0;
+      for (final p in comprobantes) {
+        if (p['tipo_comprobante'] != tipo) continue;
+        final numero = p['numero_comprobante']?.toString() ?? '';
+        if (!numero.startsWith(serie + '-')) continue;
+        final valor = int.tryParse(numero.substring(serie.length+1)) ?? 0;
+        if (valor > correlativo) correlativo = valor;
+      }
+      final numero = serie + '-' +
+          (correlativo+1).toString().padLeft(8,'0');
+      final config = Map<String, dynamic>.from(base['configuracion'] as Map);
+      final igvPorcentaje = _decimal(config['igv']);
+      if (!igvPorcentaje.isFinite || igvPorcentaje < 0 ||
+          igvPorcentaje > 100) {
+        throw StateError('Configura un IGV válido entre 0 y 100');
+      }
+      final subtotal = double.parse(
+        (total / (1 + igvPorcentaje / 100)).toStringAsFixed(2));
+      final igvMonto = double.parse((total - subtotal).toStringAsFixed(2));
+      comprobantes.add({
+        'id_comprobante': _id(base), 'id_pedido': idPedido,
+        'tipo_comprobante': tipo, 'numero_comprobante': numero,
+        'subtotal': subtotal, 'igv_monto': igvMonto,
+        'igv_porcentaje': igvPorcentaje,
+        'total': total, 'fecha_emision': ahora,
+        'observacion': 'Documento de demostración. Sin validez SUNAT.',
+      });
+      base['comprobantes'] = comprobantes;
+      return {...mensaje, 'numero_comprobante':numero,
+        'mensaje':'Comprobante DEMO local ' + numero +
+            '. No emitido ante SUNAT.'};
+    }
+    if (accion == 'configuracion_guardar') {
+      final actual=Map<String,dynamic>.from(base['configuracion'] as Map);
+      final nuevo={...actual,...datos}..remove('accion');
+      if (datos.containsKey('direccion_empresa')) {
+        nuevo['direccion'] = datos['direccion_empresa'];
+      }
+      if (datos.containsKey('telefono_empresa')) {
+        nuevo['telefono'] = datos['telefono_empresa'];
+      }
+      if (datos.containsKey('correo_empresa')) {
+        nuevo['correo'] = datos['correo_empresa'];
+      }
+      final delivery=_decimal(nuevo['costo_delivery']);
+      if (delivery.isNaN || delivery<0) throw StateError('Delivery inválido');
+      base['configuracion']=nuevo;
+      return mensaje;
+    }
+    throw StateError('Operación no disponible en el dashboard local');
+  }, auditar: actor == null ? null : (base,resultado) {
+    // Solo campos no sensibles. Nunca guardar el formulario o las claves.
+    const claves = ['id_producto','id_usuario','id_pedido','id_pago','id_compra',
+      'id_proveedor','id_direccion','id_solicitud','id_categoria','id_marca',
+      'precio','precio_oferta','stock','stock_minimo','cantidad','estado_pedido',
+      'id_caja','id_devolucion','codigo_barras',
+      'estado_pago','monto','total','numero_comprobante'];
+    final referencias = <String,dynamic>{
+      for (final k in claves)
+        if (resultado[k] is num || resultado[k] is String) k:resultado[k]
+        else if (datos[k] is num || datos[k] is String) k:datos[k],
+    };
+    _anotar(base,actor,datos['accion']?.toString() ?? '',referencias);
+  });
+
+  /// Respaldo completo de registros de negocio y cuentas de clientes.
+  /// El archivo se cifra antes de salir del dispositivo. La clave de
+  /// administrador, los tokens y las sesiones no forman parte del respaldo.
+  static Future<String> prepararCopia(String clave) async {
+    if (!await comprobarAcceso(clave)) throw StateError('Contraseña administrativa incorrecta');
+    final base = await estado();
+    final fotos = <String,String>{};
+    final carpetaFotos = path.normalize(path.join(await getDatabasesPath(),'dorada_fotos_locales'));
+    var bytes = 0;
+    for (final p in _filas(base,'productos')) {
+      final origen = p['imagen_url']?.toString() ?? '';
+      if (!path.isAbsolute(origen)) continue;
+      if (!path.isWithin(carpetaFotos,path.normalize(origen))) {
+        throw StateError('La copia contiene una referencia de imagen fuera de la carpeta autorizada.');
+      }
+      if (fotos.containsKey(origen)) continue;
+      final foto = File(origen);
+      if (!await foto.exists()) continue;
+      final longitud = await foto.length();
+      bytes += longitud;
+      if (longitud > 3*1024*1024 || bytes > 24*1024*1024) {
+        throw StateError('Las fotografías superan la capacidad de la copia. Reduce su tamaño.');
+      }
+      fotos[origen] = base64Encode(await foto.readAsBytes());
+    }
+    final copia = jsonEncode({'formato':'dorada-copia-v1','fecha':DateTime.now().toIso8601String(),
+      'datos':base,'fotos':fotos});
+    if (utf8.encode(copia).length > 40*1024*1024) {
+      throw StateError('La copia supera los 40 MB.');
+    }
+    return copia;
+  }
+
+  static Future<void> restaurarCopia(String texto,String clave) async {
+    if (!await comprobarAcceso(clave)) throw StateError('Contraseña administrativa incorrecta');
+    if (utf8.encode(texto).length > 40*1024*1024) throw StateError('Archivo demasiado grande');
+    final obj = jsonDecode(texto);
+    if (obj is! Map || obj['formato'] != 'dorada-copia-v1' || obj['datos'] is! Map ||
+        obj['fotos'] is! Map) throw StateError('Archivo de respaldo incompatible');
+    final datos = Map<String,dynamic>.from(obj['datos'] as Map);
+    final fotos = Map<String,dynamic>.from(obj['fotos'] as Map);
+    final modelo = _inicial();
+    if (datos['version'] != 1 || datos['configuracion'] is! Map ||
+        _entero(datos['siguiente_id']) < _entero(modelo['siguiente_id'])) {
+      throw StateError('Formato de datos incompatible');
+    }
+    for (final tabla in modelo.keys.where((k)=>modelo[k] is List)) {
+      if (datos[tabla] is! List || (datos[tabla] as List).any((x)=>x is! Map)) {
+        throw StateError('Tabla de respaldo inválida: $tabla');
+      }
+    }
+    for (final tabla in ['accesos_clientes','soporte','auditoria','cajas','movimientos_caja','devoluciones']) {
+      if (datos[tabla] != null && (datos[tabla] is! List ||
+          (datos[tabla] as List).any((x)=>x is! Map))) {
+        throw StateError('Tabla de respaldo inválida: $tabla');
+      }
+    }
+    await _mutar<void>((base) async {
+      // Restaurar solo sobre una instalación sin actividad. Jamás fusionar o
+      // sobrescribir un inventario ya editado ni una venta existente.
+      if (modelo.keys.any((k)=>jsonEncode(base[k]) != jsonEncode(modelo[k])) ||
+          ['cajas','movimientos_caja','devoluciones','soporte','accesos_clientes'].any((k)=>_filas(base,k).isNotEmpty)) {
+        throw StateError('Solo se permite restaurar en una instalación nueva sin modificaciones comerciales.');
+      }
+      final productos = _filas(datos,'productos');
+      final destino = Directory(path.join(await getDatabasesPath(),'dorada_fotos_locales'));
+      await destino.create(recursive:true);
+      for (final p in productos) {
+        final origen = p['imagen_url']?.toString() ?? '';
+        if (!path.isAbsolute(origen)) continue;
+        final encoded = fotos[origen];
+        if (encoded is! String) {
+          p['imagen_url'] = '';
+          continue;
+        }
+        final bytes = base64Decode(encoded);
+        if (bytes.isEmpty || bytes.length > 3*1024*1024) throw StateError('Fotografía inválida en copia');
+        final random = Random.secure();
+        final nombre = List<int>.generate(16,(_)=>random.nextInt(256))
+            .map((n)=>n.toRadixString(16).padLeft(2,'0')).join();
+        final archivo = File(path.join(destino.path,'copia_$nombre'));
+        await archivo.writeAsBytes(bytes,flush:true);
+        p['imagen_url'] = archivo.path;
+      }
+      datos['productos'] = productos;
+      base..clear()..addAll(datos);
+      _anotar(base,'Administrador','restaurar_copia',const {});
+    });
+  }
+
+  static Future<String> guardarFoto(XFile foto) async {
+    _soloDispositivo();
+    final bytes=await foto.readAsBytes();
+    if (bytes.length>3*1024*1024 || bytes.isEmpty) {
+      throw StateError('La fotografía debe pesar menos de 3 MB');
+    }
+    final inicio=bytes.length>12 ? bytes.take(12).toList():bytes;
+    final png=inicio.length>7 && inicio[0]==137 && inicio[1]==80 &&
+        inicio[2]==78 && inicio[3]==71;
+    final jpeg=inicio.length>2 && inicio[0]==255 && inicio[1]==216;
+    final webp=inicio.length>11 &&
+        ascii.decode(inicio.sublist(0,4),allowInvalid:true)=='RIFF' &&
+        ascii.decode(inicio.sublist(8,12),allowInvalid:true)=='WEBP';
+    if (!png && !jpeg && !webp) {
+      throw StateError('Usa una foto JPEG, PNG o WebP');
+    }
+    final extension=png?'png':jpeg?'jpg':'webp';
+    final directorio=Directory(path.join(await getDatabasesPath(),
+      'dorada_fotos_locales'));
+    await directorio.create(recursive:true);
+    final random=Random.secure();
+    final nombre=List<int>.generate(12,(_)=>random.nextInt(256))
+      .map((n)=>n.toRadixString(16).padLeft(2,'0')).join();
+    final archivo=File(path.join(directorio.path,'foto_$nombre.$extension'));
+    await archivo.writeAsBytes(bytes,flush:true);
+    return archivo.path;
+  }
+}
+).hasMatch(codigo)||
+          productos.any((p)=>_entero(p['id_producto'])!=idReal&&p['codigo_barras']?.toString().toLowerCase()==codigo.toLowerCase()))) {
+        throw StateError('Código de producto inválido o duplicado');
+      }
       final previo = i >= 0 ? _entero(productos[i]['stock']) : 0;
       final producto = <String, dynamic>{
         'id_producto': idReal, 'id_categoria': cat, 'id_marca': marca,
@@ -1143,7 +1868,7 @@ class AdminOfflineRepository {
           :_entero(pagos[index]['id_pedido']);
       final pedido=_filas(base,'pedidos').where((p)=>
           _entero(p['id_pedido'])==pedidoId);
-      if (pedido.isEmpty || pedido.first['estado_pedido']=='Cancelado') {
+      if (pedido.isEmpty || ['Cancelado','Devuelto'].contains(pedido.first['estado_pedido'])) {
         throw StateError('Pedido no encontrado o cancelado');
       }
       final estadoPago=accion=='pago_confirmar'?'Pagado':
@@ -1166,11 +1891,28 @@ class AdminOfflineRepository {
           pagado+monto>_decimal(pedido.first['total'])+0.009) {
         throw StateError('El pago excede el saldo');
       }
-      if (nuevo) {
-        pagos.add({'id_pago':_id(base),'id_pedido':pedidoId,
-          'monto':monto,'metodo_pago':datos['metodo_pago'],
-          'estado_pago':estadoPago,'fecha_pago':ahora});
-      } else { pagos[index]['estado_pago']=estadoPago; }
+      if (!nuevo && pagos[index]['estado_pago']=='Pagado' && estadoPago!='Pagado' &&
+          pagos[index]['id_caja']!=null) {
+        final caja=CajaComercial.abierta(base);
+        if(caja==null||_entero(caja['id_caja'])!=_entero(pagos[index]['id_caja'])) {
+          throw StateError('El pago pertenece a una caja cerrada. Conserva su historial.');
+        }
+      }
+      final registro=nuevo?<String,dynamic>{'id_pago':_id(base),'id_pedido':pedidoId,
+        'monto':monto,'metodo_pago':datos['metodo_pago'],'fecha_pago':ahora}:pagos[index];
+      final cambioConfirmado=estadoPago=='Pagado'&&registro['estado_pago']!='Pagado';
+      if(cambioConfirmado){
+        registro['fecha_confirmacion']=ahora;
+        if(registro['metodo_pago']=='Efectivo'){
+          final caja=CajaComercial.abierta(base);
+          if(caja!=null)registro['id_caja']=caja['id_caja'];
+        }
+      }else if(estadoPago!='Pagado'){
+        registro.remove('id_caja');
+        registro.remove('fecha_confirmacion');
+      }
+      registro['estado_pago']=estadoPago;
+      if(nuevo)pagos.add(registro);else pagos[index]=registro;
       base['pagos']=pagos;
       _sincronizarPago(base,pedidoId);
       return mensaje;
@@ -1185,7 +1927,7 @@ class AdminOfflineRepository {
       final encontrados = pedidos.where((p) =>
           _entero(p['id_pedido']) == idPedido);
       if (encontrados.isEmpty ||
-          encontrados.first['estado_pedido'] == 'Cancelado') {
+          ['Cancelado','Devuelto'].contains(encontrados.first['estado_pedido'])) {
         throw StateError('Pedido no disponible para comprobante');
       }
       final pedido = encontrados.first;

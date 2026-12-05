@@ -17,6 +17,7 @@ class PedidoEstadoBadge extends StatelessWidget {
 
     switch (normalized) {
       case 'cancelado':
+      case 'devuelto':
         fondo = const Color(0xFFFFE9E7);
         texto = AppColors.danger;
       case 'pendiente':
