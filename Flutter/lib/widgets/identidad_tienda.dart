@@ -8,8 +8,8 @@ class IdentidadTienda extends StatelessWidget {
   @override
   Widget build(BuildContext context){
     final logo=config['logo_base64']?.toString()??'';
-    if(logo.isEmpty)return Image.asset('assets/imagenes/logo_adn_imports.png',width:size,height:size,fit:BoxFit.contain,
-      errorBuilder:(_,_,_)=>Icon(Icons.storefront,size:size));
+    if(logo.isEmpty){return Image.asset('assets/imagenes/logo_adn_imports.png',width:size,height:size,fit:BoxFit.contain,
+      errorBuilder:(_,_,_)=>Icon(Icons.storefront,size:size));}
     try{
       return Image.memory(base64Decode(logo),width:size,height:size,fit:BoxFit.contain,
         errorBuilder:(_,_,_)=>Icon(Icons.storefront,size:size));
