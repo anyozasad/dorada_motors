@@ -425,6 +425,80 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     ]),
   );
 
+  Widget tarjetaCatalogo(Map<String,dynamic> p) {
+    final id = int.tryParse(p['id_producto'].toString()) ?? 0;
+    final qty = carrito[id] ?? 0;
+    final disponible = stock(p);
+    final marca = p['nombre_marca']?.toString() ?? '';
+    final nombre = p['nombre_producto']?.toString() ?? '';
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: Stack(fit: StackFit.expand, children: [
+            Container(padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xFFF8F9FB), Color(0xFFECEFF3)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                borderRadius: BorderRadius.circular(16)),
+              child: foto(p['imagen_url']?.toString() ?? '')),
+            Positioned(top: 7, left: 7, right: 7, child: Align(alignment: Alignment.centerLeft,
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                child: Text(marca, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AppColors.goldDark, fontWeight: FontWeight.w800))))),
+          ])),
+          const SizedBox(height: 10),
+          Text(nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          Text(disponible > 0 ? '$disponible disponibles' : 'Agotado', style: TextStyle(fontSize: 11, color: disponible > 0 ? AppColors.success : AppColors.danger)),
+          const SizedBox(height: 6),
+          Text('S/ '+precio(p).toStringAsFixed(2), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          if (qty == 0)
+            FilledButton.icon(onPressed: trabajando || disponible == 0 ? null : () => cambiar(p, 1),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 8)),
+              icon: const Icon(Icons.add_shopping_cart_rounded, size: 17), label: const Text('Agregar'))
+          else
+            Container(decoration: BoxDecoration(color: AppColors.goldSoft, borderRadius: BorderRadius.circular(14)),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                IconButton(tooltip: 'Quitar', onPressed: trabajando ? null : () => cambiar(p, -1), icon: const Icon(Icons.remove_rounded)),
+                Text('$qty', style: const TextStyle(fontWeight: FontWeight.w900)),
+                IconButton(tooltip: 'Agregar', onPressed: trabajando || qty >= disponible ? null : () => cambiar(p, 1), icon: const Icon(Icons.add_rounded)),
+              ])),
+        ]),
+      ),
+    );
+  }
+
+  Widget estadoVacio(IconData icono, String titulo, String detalle, {bool comprar = false}) => Card(
+    child: Padding(padding: const EdgeInsets.all(28), child: Column(children: [
+      CircleAvatar(radius: 30, backgroundColor: AppColors.goldSoft, child: Icon(icono, color: AppColors.goldDark, size: 30)),
+      const SizedBox(height: 14),
+      Text(titulo, textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 8),
+      Text(detalle, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+      if (comprar) ...[const SizedBox(height: 18), FilledButton(onPressed: () => setState(() => tab = 0), child: const Text('Explorar productos'))],
+    ])),
+  );
+
+  Widget pedidoTarjeta(Map<String,dynamic> p) => Card(
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const CircleAvatar(backgroundColor: AppColors.goldSoft, child: Icon(Icons.receipt_long_outlined, color: AppColors.goldDark)),
+        const SizedBox(width: 12),
+        Expanded(child: Text('Pedido #'+p['id_pedido'].toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
+        Text('S/ '+p['total'].toString(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+      ]),
+      const Divider(height: 24),
+      Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: AppColors.goldSoft, borderRadius: BorderRadius.circular(10)),
+          child: Text(p['estado_pedido'].toString(), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.goldDark))),
+        Text(p['tipo_entrega'].toString(), style: const TextStyle(color: AppColors.muted)),
+      ]),
+    ])),
+  );
+
   Widget repuesto(Map<String,dynamic> p) {
     final id = int.tryParse(p['id_producto'].toString()) ?? 0;
     final qty = carrito[id] ?? 0;
@@ -652,8 +726,13 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 Text('${filtrados.length} productos', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
               ]),
               const SizedBox(height:12),
-              for (final p in filtrados) repuesto(p),
-              if (filtrados.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No encontramos productos.'))),
+              LayoutBuilder(builder: (context, constraints) => GridView.count(
+                shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: constraints.maxWidth >= 850 ? 4 : constraints.maxWidth >= 560 ? 3 : constraints.maxWidth >= 310 ? 2 : 1,
+                mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 310,
+                children: [for (final p in filtrados) tarjetaCatalogo(p)],
+              )),
+              if (filtrados.isEmpty) estadoVacio(Icons.search_off_rounded, 'Sin resultados', 'Prueba otro nombre o marca.'),
             ],
             1 => [
               _tituloSeccion('Carrito', 'Revisa tus productos antes de realizar el pedido.',
@@ -661,17 +740,21 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
               for (final p in productos.where((p)=>
                 carrito.containsKey(p['id_producto'])))
                 repuesto(p),
-              if (carrito.isEmpty)const Text('Tu carrito está vacío.'),
-              const SizedBox(height:16),
-              Text('Total: S/ '+total.toStringAsFixed(2),
-                style:const TextStyle(fontSize:22,
-                  fontWeight:FontWeight.bold)),
-              const SizedBox(height:10),
-              FilledButton.icon(
-                onPressed:carrito.isEmpty || trabajando?null:confirmarCompra,
-                icon:const Icon(Icons.shopping_bag_outlined),
-                label:const Text('Realizar pedido')),
-              const Text('Los pagos se verifican antes de confirmar el pedido.'),
+              if (carrito.isEmpty) estadoVacio(Icons.shopping_bag_outlined, 'Tu carrito está vacío', 'Encuentra los repuestos que necesitas.', comprar: true)
+              else Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text('Resumen del pedido', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 12),
+                Text('${carrito.values.fold<int>(0, (a,b) => a+b)} unidades', style: const TextStyle(color: AppColors.muted)),
+                const Divider(height: 24),
+                Row(children: [
+                  const Expanded(child: Text('Total', style: TextStyle(fontWeight: FontWeight.w800))),
+                  Text('S/ '+total.toStringAsFixed(2), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+                ]),
+                const SizedBox(height: 16),
+                FilledButton.icon(onPressed: trabajando ? null : confirmarCompra, icon: const Icon(Icons.arrow_forward_rounded), label: const Text('Realizar pedido')),
+                const SizedBox(height: 10),
+                const Text('Los pagos se verifican antes de confirmar el pedido.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              ]))),
 
             ],
             _ => [
@@ -686,25 +769,20 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
                 icon:const Icon(Icons.refresh_rounded),
                 label:const Text('Actualizar pedidos')),
               const SizedBox(height:10),
-              for (final p in pedidos)Card(child:ListTile(
-                leading:const Icon(Icons.receipt_long_outlined),
-                title:Text('Pedido #'+p['id_pedido'].toString()),
-                subtitle:Text('Estado: '+p['estado_pedido'].toString()+
-                  '\nEntrega: '+p['tipo_entrega'].toString()),
-                trailing:Text('S/ '+p['total'].toString()))),
-              if (pedidos.isEmpty)const Text('Aún no hay pedidos.'),
+              for (final p in pedidos) pedidoTarjeta(p),
+              if (pedidos.isEmpty) estadoVacio(Icons.receipt_long_outlined, 'Aún no hay pedidos', 'Tus compras aparecerán aquí.', comprar: true),
             ],
           }))),
       ]),
       bottomNavigationBar:NavigationBar(
         selectedIndex:tab,
         onDestinationSelected:(v)=>setState(()=>tab=v),
-        destinations:const [
-          NavigationDestination(icon:Icon(Icons.storefront_outlined),
+        destinations:[
+          const NavigationDestination(icon:Icon(Icons.storefront_outlined),
             selectedIcon:Icon(Icons.storefront), label:'Productos'),
-          NavigationDestination(icon:Icon(Icons.shopping_cart_outlined),
-            selectedIcon:Icon(Icons.shopping_cart), label:'Carrito'),
-          NavigationDestination(icon:Icon(Icons.receipt_long_outlined),
+          NavigationDestination(icon:Badge(isLabelVisible: carrito.isNotEmpty, label: Text(carrito.values.fold<int>(0, (a,b) => a+b).toString()), child: const Icon(Icons.shopping_cart_outlined)),
+            selectedIcon:Badge(isLabelVisible: carrito.isNotEmpty, label: Text(carrito.values.fold<int>(0, (a,b) => a+b).toString()), child: const Icon(Icons.shopping_cart)), label:'Carrito'),
+          const NavigationDestination(icon:Icon(Icons.receipt_long_outlined),
             selectedIcon:Icon(Icons.receipt_long), label:'Pedidos'),
         ]),
     );
