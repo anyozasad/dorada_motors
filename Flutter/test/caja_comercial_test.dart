@@ -59,4 +59,31 @@ void main(){
       expect((await AdminOfflineRepository.consultar('devoluciones'))['items'],hasLength(1));
     }finally{await OfflineDatabase.limpiarScope(scope);}
   });
+  test('Venta directa usa consumidor final, confirma efectivo y evita precios desactualizados',() async {
+    const scope=AdminOfflineRepository.scope;
+    await OfflineDatabase.limpiarScope(scope);
+    Future<Map<String,dynamic>> op(Map<String,dynamic> d)=>AdminOfflineRepository.operar(d,actor:'Administrador');
+    try{
+      final p=((await AdminOfflineRepository.consultar('productos'))['items'] as List).first;
+      final precio=double.parse(p['precio'].toString());
+      final oferta=double.tryParse(p['precio_oferta']?.toString()??'')??0;
+      final total=oferta>0&&oferta<precio?oferta:precio;
+      final args=<String,dynamic>{'accion':'pedido_manual','id_usuario':0,'tipo_entrega':'Recojo en tienda',
+        'metodo_pago':'Efectivo','venta_directa':true,'cobro_confirmado':true,
+        'total_confirmado':total.toStringAsFixed(2),'items':[{'id_producto':p['id_producto'],'cantidad':1}]};
+      await expectLater(op(args),throwsStateError);
+      await op({'accion':'caja_abrir','fondo':'0'});
+      await expectLater(op({...args,'total_confirmado':'0.00'}),throwsStateError);
+      final venta=await op(args);
+      final detalle=await AdminOfflineRepository.consultar('pedido_detalle',id:venta['id_pedido'] as int);
+      expect(detalle['pedido']['estado_pedido'],'Completado');
+      expect(detalle['pedido']['nombres'],'Consumidor final');
+      expect((detalle['pagos'] as List).single['estado_pago'],'Pagado');
+      expect((await AdminOfflineRepository.consultar('caja'))['caja']['esperado'],closeTo(total,.001));
+      final garantia=await op({'accion':'garantia_registrar','id_pedido':venta['id_pedido'],'id_producto':p['id_producto'],'motivo':'Revisión'});
+      await op({'accion':'garantia_resolver','id_garantia':garantia['id_garantia'],'estado':'Atendida','motivo':'Revisión realizada'});
+      expect(((await AdminOfflineRepository.consultar('garantias'))['items'] as List).single['estado'],'Atendida');
+    }finally{await OfflineDatabase.limpiarScope(scope);}
+  });
+
 }

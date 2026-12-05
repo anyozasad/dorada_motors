@@ -4,19 +4,21 @@ import 'package:flutter/material.dart';
 /// Formulario de pedido manual con múltiples repuestos y dirección opcional.
 class AdminMobileOrderForm extends StatefulWidget {
   final List<Map<String, dynamic>> clientes, productos;
+  final bool directa;
   final Future<List<Map<String, dynamic>>> Function(String) cargarDirecciones;
 
   const AdminMobileOrderForm({super.key, required this.clientes,
-      required this.productos, required this.cargarDirecciones});
+      required this.productos, required this.cargarDirecciones, this.directa=false});
 
   static Future<Map<String, dynamic>?> abrir(BuildContext context, {
     required List<Map<String, dynamic>> clientes,
     required List<Map<String, dynamic>> productos,
+    bool directa=false,
     required Future<List<Map<String, dynamic>>> Function(String)
         cargarDirecciones,
   }) => showDialog<Map<String, dynamic>>(context: context,
       builder: (_) => AdminMobileOrderForm(clientes: clientes,
-          productos: productos, cargarDirecciones: cargarDirecciones));
+          productos: productos, cargarDirecciones: cargarDirecciones,directa:directa));
 
   @override
   State<AdminMobileOrderForm> createState() => _AdminMobileOrderFormState();
@@ -24,6 +26,7 @@ class AdminMobileOrderForm extends StatefulWidget {
 
 class _LineaVenta {
   String? producto;
+  int revision=0;
   final cantidad = TextEditingController(text: '1');
   void dispose() => cantidad.dispose();
 }
@@ -42,7 +45,7 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
     super.initState();
     cliente = widget.clientes.first['id_usuario'].toString();
     lineas.first.producto = widget.productos.first['id_producto'].toString();
-    cargarDirecciones();
+    if(!widget.directa)cargarDirecciones();
   }
 
   Future<void> cargarDirecciones() async {
@@ -71,6 +74,33 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
     super.dispose();
   }
 
+  double get totalMostrador {
+    var centimos=0;
+    for(final l in lineas){
+      final matches=widget.productos.where((p)=>p['id_producto'].toString()==l.producto);
+      if(matches.isEmpty)continue;
+      final p=matches.first;
+      final precio=double.tryParse(p['precio'].toString())??0;
+      final oferta=double.tryParse(p['precio_oferta']?.toString()??'')??0;
+      final efectivo=oferta>0&&oferta<precio?oferta:precio;
+      final cantidad=int.tryParse(l.cantidad.text)??0;
+      if(efectivo.isFinite&&cantidad>0&&cantidad<=100000)centimos+=(efectivo*cantidad*100).round();
+    }
+    return centimos/100;
+  }
+
+  void buscarCodigo(_LineaVenta linea,String codigo){
+    final consulta=codigo.trim().toLowerCase();
+    if(consulta.isEmpty)return;
+    final resultados=widget.productos.where((p)=>(p['codigo_barras']??'').toString().toLowerCase()==consulta||
+      p['id_producto'].toString()==consulta).toList();
+    if(resultados.length!=1){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Código no encontrado o ambiguo.')));
+      return;
+    }
+    setState((){linea.producto=resultados.single['id_producto'].toString();linea.revision++;});
+  }
+
   void guardar() {
     if (cargando || !(formulario.currentState?.validate() ?? false)) return;
     if (entrega == 'Delivery' && direccion == null) {
@@ -91,6 +121,8 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
       'id_direccion': entrega == 'Delivery' ? direccion : 0,
       'tipo_entrega': entrega,
       'metodo_pago': metodo,
+      if(widget.directa)'venta_directa':true,
+      if(widget.directa)'total_confirmado':totalMostrador.toStringAsFixed(2),
       'items': [for (final l in lineas) {
         'id_producto': l.producto, 'cantidad': l.cantidad.text.trim(),
       }],
@@ -104,7 +136,7 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
       child: Padding(padding: const EdgeInsets.all(15),
         child: Form(key: formulario, child: Column(children: [
           Row(children: [
-            const Expanded(child: Text('Registrar venta', style: TextStyle(
+            Expanded(child: Text(widget.directa?'Venta rápida en mostrador':'Registrar pedido', style: const TextStyle(
                 fontSize: 20, fontWeight: FontWeight.w900))),
             IconButton(icon: const Icon(Icons.close),
                 onPressed: () => Navigator.pop(context)),
@@ -123,11 +155,11 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
                         overflow: TextOverflow.ellipsis))],
                   onChanged: (v) {
                     setState(() => cliente = v);
-                    cargarDirecciones();
+                    if(!widget.directa)cargarDirecciones();
                   },
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
+                if(!widget.directa) DropdownButtonFormField<String>(
                   initialValue: entrega,
                   decoration: const InputDecoration(labelText: 'Entrega',
                     border: OutlineInputBorder()),
@@ -185,7 +217,11 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
                                   (_) => item.dispose());
                             })),
                       ]),
+                      if(widget.directa) Padding(padding:const EdgeInsets.only(bottom:8),child:TextFormField(
+                        decoration:const InputDecoration(labelText:'Buscar código / ID y presionar Intro',prefixIcon:Icon(Icons.qr_code_scanner)),
+                        textInputAction:TextInputAction.search,onFieldSubmitted:(v)=>buscarCodigo(lineas[i],v))),
                       DropdownButtonFormField<String>(
+                        key:ValueKey(lineas[i].revision),
                         initialValue: lineas[i].producto,
                         isExpanded: true,
                         decoration: const InputDecoration(
@@ -196,11 +232,12 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
                             child: Text(p['nombre_producto'].toString() +
                               ' (stock ' + p['stock'].toString() + ')',
                               overflow: TextOverflow.ellipsis))],
-                        onChanged: (v) => lineas[i].producto = v,
+                        onChanged: (v) => setState(()=>lineas[i].producto = v),
                       ),
                       const SizedBox(height: 9),
                       TextFormField(controller: lineas[i].cantidad,
                         keyboardType: TextInputType.number,
+                        onChanged:(_)=>setState((){}),
                         decoration: const InputDecoration(
                           labelText: 'Cantidad', border: OutlineInputBorder()),
                         validator: (v) {
@@ -216,14 +253,15 @@ class _AdminMobileOrderFormState extends State<AdminMobileOrderForm> {
                         .toString()));
                 }, icon: const Icon(Icons.add),
                   label: const Text('Agregar otro repuesto')),
-                const Text('Los precios, las ofertas, el costo de delivery '
-                    'y el stock se calculan y verifican en MySQL.'),
+                if(widget.directa) Text('TOTAL A COBRAR: S/ ${totalMostrador.toStringAsFixed(2)}',
+                  style:const TextStyle(fontSize:21,fontWeight:FontWeight.w900))
+                else const Text('Los precios, las ofertas, el costo de entrega y el stock se verifican al guardar.'),
               ]))),
           const SizedBox(height: 8),
           SizedBox(width: double.infinity, child: FilledButton.icon(
             onPressed: cargando ? null : guardar,
             icon: const Icon(Icons.save_outlined),
-            label: const Text('Guardar pedido'))),
+            label: Text(widget.directa?'Revisar y cobrar':'Guardar pedido'))),
         ])),
       ),
     ),

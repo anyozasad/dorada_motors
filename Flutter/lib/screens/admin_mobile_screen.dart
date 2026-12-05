@@ -655,7 +655,7 @@ class _AdminMobileDashboardScreenState
     }
   }
 
-  Future<void> registrarVenta() async {
+  Future<void> registrarVenta({bool directa=false}) async {
     try {
       if (!widget.modoLocal) {
         final pendiente = await AdminMobileApi.ventaPendiente();
@@ -673,13 +673,16 @@ class _AdminMobileDashboardScreenState
           .whereType<Map>().map((p) => Map<String, dynamic>.from(p))
           .where((p) => p['estado'] == 'Activo').toList();
       final productos = ((respuestas[1]['items'] as List?) ?? const [])
-          .whereType<Map>().map((p) => Map<String, dynamic>.from(p)).toList();
+          .whereType<Map>().map((p) => Map<String, dynamic>.from(p))
+          .where((p)=>(int.tryParse(p['stock']?.toString()??'')??0)>0).toList();
+      if(directa)clientes.insert(0,{'id_usuario':0,'nombres':'Consumidor final','apellidos':''});
       if (clientes.isEmpty || productos.isEmpty) {
         throw StateError('Primero necesitas clientes activos y productos.');
       }
       final formulario = await AdminMobileOrderForm.abrir(context,
-        clientes: clientes, productos: productos,
+        clientes: clientes, productos: productos, directa: directa,
         cargarDirecciones: (id) async {
+          if(directa)return <Map<String,dynamic>>[];
           final datos = await consultar('direcciones',
               parametros: {'id_usuario': id});
           return ((datos['items'] as List?) ?? const [])
@@ -687,13 +690,16 @@ class _AdminMobileDashboardScreenState
               .map((p) => Map<String, dynamic>.from(p)).toList();
         });
       if (formulario == null || !mounted) return;
-      if (!await confirmar(widget.modoLocal
+      if (!await confirmar(directa
+          ? 'Confirma que entregaste los repuestos y recibiste ${monedaComercial(formulario['total_confirmado'])} por ${formulario['metodo_pago']}. Se registrará una venta completada.'
+          : widget.modoLocal
           ? 'Se registrará la venta y se actualizará el inventario. ¿Confirmas?'
           : 'Se registrará la venta, el detalle, '
             'el pago pendiente y se descontará el stock. ¿Confirmas?')
           || !mounted) return;
       final venta = <String, dynamic>{
         'accion': 'pedido_manual', ...formulario,
+        if(directa)'cobro_confirmado':true,
         if (!widget.modoLocal)
           'clave_operacion': _claveVentaUnica(),
       };
@@ -1268,6 +1274,7 @@ class _AdminMobileDashboardScreenState
     'personal' => 'Personal', 'direcciones' => 'Direcciones',
     'auditoria' => 'Historial de actividades',
     'caja' => 'Caja', 'finanzas' => 'Finanzas', 'devoluciones' => 'Devoluciones',
+    'garantias' => 'Garantías',
     _ => 'Más módulos',
   };
 
@@ -1455,6 +1462,43 @@ class _AdminMobileDashboardScreenState
     await ejecutar({'accion':accion,...form,if(caja!=null)'id_caja':caja['id_caja']});
   }
 
+  Future<void> registrarGarantia() async {
+    final lista=((datos['elegibles'] as List?)??const []).whereType<Map>().toList();
+    if(lista.isEmpty){mensajeArchivo('No hay pedidos completados.');return;}
+    final elegido=await AdminMobileForm.open(context,title:'Seleccionar pedido',fields:[
+      AdminMobileField('id_pedido','Pedido',requiredValue:true,choices:[
+        for(final p in lista) DropdownMenuItem(value:p['id_pedido'].toString(),child:Text('Pedido #${p['id_pedido']} · ${p['nombres']}',overflow:TextOverflow.ellipsis)),
+      ]),
+    ]);
+    if(!mounted||elegido==null)return;
+    try{
+      final detalle=await consultar('pedido_detalle',parametros:{'id_pedido':elegido['id_pedido'].toString()});
+      if(!mounted)return;
+      final lineas=((detalle['lineas'] as List?)??const []).whereType<Map>().toList();
+      if(lineas.isEmpty){mensajeArchivo('Pedido sin productos.');return;}
+      final form=await AdminMobileForm.open(context,title:'Registrar garantía',fields:[
+        AdminMobileField('id_producto','Repuesto',requiredValue:true,choices:[
+          for(final p in lineas) DropdownMenuItem(value:p['id_producto'].toString(),child:Text(p['nombre_producto'].toString(),overflow:TextOverflow.ellipsis)),
+        ]),
+        const AdminMobileField('motivo','Motivo de solicitud',requiredValue:true),
+      ]);
+      if(!mounted||form==null)return;
+      await ejecutar({'accion':'garantia_registrar',...elegido,...form});
+    }catch(e){mensajeArchivo(e.toString().replaceFirst('Bad state: ',''));}
+  }
+
+  Future<void> resolverGarantia(Map<String,dynamic> p) async {
+    final form=await AdminMobileForm.open(context,title:'Resolver garantía',fields:const [
+      AdminMobileField('estado','Resultado',requiredValue:true,choices:[
+        DropdownMenuItem(value:'Atendida',child:Text('Atendida')),
+        DropdownMenuItem(value:'Rechazada',child:Text('Rechazada')),
+      ]),
+      AdminMobileField('motivo','Detalle de resolución',requiredValue:true),
+    ]);
+    if(!mounted||form==null)return;
+    await ejecutar({'accion':'garantia_resolver','id_garantia':p['id_garantia'],...form});
+  }
+
   Future<void> registrarDevolucion() async {
     final lista=((datos['elegibles'] as List?)??const []).whereType<Map>().toList();
     if(lista.isEmpty){mensajeArchivo('No hay pedidos completados disponibles.');return;}
@@ -1466,6 +1510,11 @@ class _AdminMobileDashboardScreenState
     ]);
     if(!mounted||form==null)return;
     final pedido=lista.firstWhere((p)=>p['id_pedido'].toString()==form['id_pedido'].toString());
+    final efectivo=double.tryParse(pedido['efectivo']?.toString()??'')??0;
+    final caja=datos['caja'];
+    if(efectivo>0&&(caja is! Map||(double.tryParse(caja['esperado']?.toString()??'')??0)<efectivo)){
+      mensajeArchivo('Abre una caja con saldo suficiente antes de efectuar el reembolso.');return;
+    }
     if(!await confirmar('Confirma que recibiste todos los repuestos en buen estado y ya devolviste ${monedaComercial(pedido['total'])} al cliente por los medios originales. Esta operación repone el stock y registra el reembolso.')||!mounted)return;
     await ejecutar({'accion':'devolucion_total',...form,'reembolso_confirmado':true});
   }
@@ -1658,6 +1707,7 @@ class _AdminMobileDashboardScreenState
           modulo('Caja','Apertura, movimientos y cierre de efectivo',Icons.point_of_sale_rounded,'caja'),
           modulo('Finanzas','Cobros, gastos, reembolsos y cuentas pendientes',Icons.account_balance_wallet_outlined,'finanzas'),
           modulo('Devoluciones','Registrar devoluciones completas y recuperar stock',Icons.assignment_return_outlined,'devoluciones'),
+          modulo('Garantías','Registrar y resolver solicitudes de garantía',Icons.verified_outlined,'garantias'),
         ],
         const SizedBox(height: 12),
       ],
@@ -1797,7 +1847,8 @@ class _AdminMobileDashboardScreenState
     ];
     if (vista == 'pedidos') return [
       encabezado('Pedidos', 'Registra ventas, revisa detalles y estados.'),
-      botonAgregar('Registrar venta', registrarVenta),
+      if(widget.modoLocal)botonAgregar('Venta rápida en mostrador',()=>registrarVenta(directa:true)),
+      botonAgregar('Registrar pedido', ()=>registrarVenta()),
       for (final p in items) registro(
         'Pedido #' + p['id_pedido'].toString(),
         p['nombres'].toString() + ' ' + p['apellidos'].toString() +
@@ -2054,6 +2105,7 @@ class _AdminMobileDashboardScreenState
           registro('Efectivo esperado','Fondo: ${monedaComercial(caja['fondo'])}\nCobros: ${monedaComercial(caja['cobros_efectivo'])}\nOtros ingresos: ${monedaComercial(caja['ingresos'])}\nGastos: ${monedaComercial(caja['gastos'])}\nReembolsos: ${monedaComercial(caja['reembolsos'])}',
               Icons.account_balance_wallet_outlined,cifra:monedaComercial(caja['esperado'])),
           Wrap(spacing:8,runSpacing:8,children:[
+            FilledButton.icon(onPressed:guardando?null:()=>registrarVenta(directa:true),icon:const Icon(Icons.shopping_cart_checkout),label:const Text('Venta rápida')),
             FilledButton.icon(onPressed:guardando?null:()=>formularioCaja('caja_movimiento',caja),icon:const Icon(Icons.swap_vert),label:const Text('Registrar movimiento')),
             OutlinedButton.icon(onPressed:guardando?null:()=>formularioCaja('caja_cerrar',caja),icon:const Icon(Icons.lock_outline),label:const Text('Cerrar caja')),
           ]),
@@ -2081,6 +2133,14 @@ class _AdminMobileDashboardScreenState
       registro('Saldo pendiente total','Sin pedidos cancelados o devueltos.',Icons.payments_outlined,cifra:monedaComercial(datos['por_cobrar'])),
       for(final p in items) registro(p['nombre'].toString(),'${p['pedidos']} pedido(s) con saldo',Icons.person_outline,cifra:monedaComercial(p['saldo'])),
       if(items.isEmpty) const Text('No hay cuentas por cobrar.'),
+    ];
+    if(vista=='garantias') return [
+      encabezado('Garantías','Solicitudes asociadas a un repuesto vendido. La resolución es administrativa; no modifica automáticamente stock ni pagos.'),
+      botonAgregar('Registrar solicitud',registrarGarantia),
+      for(final p in items) registro('Garantía #${p['id_garantia']} · ${p['producto']}',
+        'Pedido #${p['id_pedido']} · ${p['estado']}\n${p['motivo']}\n${p['resolucion']??''}',Icons.verified_outlined,
+        accion:p['estado']=='En revisión'?TextButton(onPressed:guardando?null:()=>resolverGarantia(p),child:const Text('Resolver')):null),
+      if(items.isEmpty) const Text('No hay solicitudes de garantía.'),
     ];
     if(vista=='devoluciones') return [
       encabezado('Devoluciones','Devolución completa de pedidos pagados y entregados. Solo repuestos que puedan volver a venderse.'),
