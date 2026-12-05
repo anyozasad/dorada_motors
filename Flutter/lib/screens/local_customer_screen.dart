@@ -655,6 +655,58 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
     ])),
   );
 
+  Future<void> verMiPedido(Map<String,dynamic> p) async {
+    final cliente = idCliente;
+    final id = int.tryParse(p['id_pedido'].toString());
+    if (cliente == null || id == null || trabajando) return;
+    setState(() => trabajando = true);
+    try {
+      final detalle = await AdminOfflineRepository.consultar('pedido_detalle', id: id);
+      if (!mounted || idCliente != cliente) return;
+      final pedido = Map<String,dynamic>.from(detalle['pedido'] as Map);
+      if (pedido['id_usuario'].toString() != cliente.toString()) {
+        throw StateError('Pedido no disponible');
+      }
+      final lineas = (detalle['lineas'] as List).whereType<Map>().toList();
+      final pagos = (detalle['pagos'] as List).whereType<Map>().toList();
+      await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+        useSafeArea: true, showDragHandle: true, backgroundColor: AppColors.surface,
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .85),
+        builder: (ctx) => SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20,0,20,16), children: [
+            Text('Pedido #$id', style: const TextStyle(color: AppColors.ink, fontSize: 24, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Text('Estado: ${pedido['estado_pedido']} · ${pedido['tipo_entrega']}'),
+            const SizedBox(height: 18),
+            const Text('Productos', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+            for (final linea in lineas) ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(linea['nombre_producto']?.toString() ?? 'Producto #${linea['id_producto']}'),
+              subtitle: Text('${linea['cantidad']} unidades'),
+              trailing: Text('S/ ${linea['subtotal'] ?? linea['precio_unitario'] ?? '—'}'),
+            ),
+            const Divider(),
+            Text('Total: S/ ${pedido['total']}', style: const TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 16),
+            const Text('Pagos registrados', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.ink)),
+            for (final pago in pagos) ListTile(contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.payments_outlined),
+              title: Text(pago['metodo_pago']?.toString() ?? 'Pago'),
+              subtitle: Text(pago['estado_pago']?.toString() ?? ''),
+              trailing: Text('S/ ${pago['monto']}')),
+            if (pagos.isEmpty) const Text('No hay pagos registrados.'),
+          ])),
+          Padding(padding: const EdgeInsets.fromLTRB(20,8,20,16), child: SizedBox(width: double.infinity,
+            child: FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar detalle')))),
+        ])),
+      );
+    } catch (e) {
+      aviso(e.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => trabajando = false);
+    }
+  }
+
   Widget pedidoTarjeta(Map<String,dynamic> p) => Card(
     child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
@@ -669,6 +721,8 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
           child: Text(p['estado_pedido'].toString(), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.goldDark))),
         Text(p['tipo_entrega'].toString(), style: const TextStyle(color: AppColors.muted)),
       ]),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(onPressed: trabajando ? null : () => verMiPedido(p), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Ver detalle del pedido')),
     ])),
   );
 
