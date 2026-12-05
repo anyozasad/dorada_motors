@@ -375,8 +375,12 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
         aviso('Revisa las cantidades y los artículos retirados antes de comprar.');
         return;
       }
+      final tarifa = double.tryParse(datosTienda['costo_delivery']?.toString() ?? '') ?? 0;
       final opciones = await Navigator.push<Map<String,dynamic>>(context,
-        MaterialPageRoute(builder: (_) => _LocalCheckout(total: total, unidades: carrito.values.fold<int>(0, (a,b) => a+b))));
+        MaterialPageRoute(builder: (_) => _LocalCheckout(
+          total: total, costoDelivery: tarifa.isFinite && tarifa >= 0 ? tarifa : 0,
+          unidades: carrito.values.fold<int>(0, (a,b) => a+b),
+        )));
       if (opciones == null || !mounted) return;
       var idDireccion = 0;
       if (opciones['tipo_entrega'] == 'Delivery') {
@@ -397,6 +401,7 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
         'id_usuario':idCliente!,'id_direccion':idDireccion,
         'tipo_entrega':opciones['tipo_entrega'],
         'metodo_pago':opciones['metodo_pago'],
+        'total_confirmado':opciones['total_confirmado'],
         'items':[
           for (final e in carrito.entries)
             {'id_producto':e.key,'cantidad':e.value},
@@ -1213,14 +1218,17 @@ class _LocalCustomerScreenState extends State<LocalCustomerScreen> with WidgetsB
 
 class _LocalCheckout extends StatefulWidget {
   final double total;
+  final double costoDelivery;
   final int unidades;
-  const _LocalCheckout({required this.total, required this.unidades});
+  const _LocalCheckout({required this.total, required this.costoDelivery, required this.unidades});
   @override
   State<_LocalCheckout> createState()=>_LocalCheckoutState();
 }
 
 class _LocalCheckoutState extends State<_LocalCheckout> {
   String entrega='Recojo en tienda', metodo='Efectivo';
+  double get tarifaEntrega => entrega == 'Delivery' ? widget.costoDelivery : 0;
+  double get totalFinal => widget.total + tarifaEntrega;
   final departamento=TextEditingController(text:'Ucayali');
   final provincia=TextEditingController(text:'Coronel Portillo');
   final distrito=TextEditingController(text:'Callería');
@@ -1243,6 +1251,7 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
     }
     Navigator.pop(context,<String,dynamic>{
       'tipo_entrega':entrega,'metodo_pago':metodo,
+      'total_confirmado':totalFinal.toStringAsFixed(2),
       'departamento':departamento.text.trim(),
       'provincia':provincia.text.trim(),
       'distrito':distrito.text.trim(),
@@ -1315,8 +1324,17 @@ class _LocalCheckoutState extends State<_LocalCheckout> {
         decoration: const BoxDecoration(color: AppColors.surface, border: Border(top: BorderSide(color: AppColors.border))),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            const Expanded(child: Text('Subtotal de productos', style: TextStyle(fontWeight: FontWeight.w700))),
-            Text('S/ '+widget.total.toStringAsFixed(2), style: const TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+            const Expanded(child: Text('Subtotal de productos')),
+            Text('S/ '+widget.total.toStringAsFixed(2)),
+          ]),
+          if (entrega == 'Delivery') Row(children: [
+            const Expanded(child: Text('Delivery')),
+            Text('S/ '+tarifaEntrega.toStringAsFixed(2)),
+          ]),
+          const SizedBox(height: 6),
+          Row(children: [
+            const Expanded(child: Text('Total a pagar', style: TextStyle(fontWeight: FontWeight.w900))),
+            Text('S/ '+totalFinal.toStringAsFixed(2), style: const TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w900)),
           ]),
           const SizedBox(height: 8),
           FilledButton.icon(onPressed: aceptar,

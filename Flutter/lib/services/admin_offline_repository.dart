@@ -797,6 +797,12 @@ class AdminOfflineRepository {
         total+=costo.isNaN?0:costo;
       }
       total=double.parse(total.toStringAsFixed(2));
+      if (!compra && datos.containsKey('total_confirmado')) {
+        final confirmado = _decimal(datos['total_confirmado']);
+        if (!confirmado.isFinite || (confirmado-total).abs() >= 0.005) {
+          throw StateError('El precio o costo de entrega cambió. Revisa el total y confirma nuevamente.');
+        }
+      }
       final idPedido=_id(base);
       if (compra) {
         final compras=_filas(base,'compras');
