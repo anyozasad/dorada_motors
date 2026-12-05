@@ -51,6 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// El acceso a cada dashboard siempre verifica credenciales reales.
   Future<void> _login() async {
     if (_loading) return;
+    FocusScope.of(context).unfocus();
     final correo = _emailController.text.trim().toLowerCase();
     final clave = _passwordController.text;
     if (correo.isEmpty || clave.isEmpty) {
@@ -119,10 +120,8 @@ class _LoginScreenState extends State<LoginScreen> {
       // Al cerrar el dashboard no dejar la contraseña lista para reingresar.
       _passwordController.clear();
       setState(() => _loading = false);
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => AdminMobileDashboardScreen(
-          modoLocal: true, onLogout: () {},
-        ),
+      await Navigator.of(context).push(_animatedAccessRoute<void>(
+        AdminMobileDashboardScreen(modoLocal: true, onLogout: () {}),
       ));
     } catch (e) {
       if (mounted) {
@@ -234,8 +233,8 @@ class _LoginScreenState extends State<LoginScreen> {
     String? claveInicial,
   }) async {
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => LocalCustomerScreen(
+    await Navigator.of(context).push(_animatedAccessRoute<void>(
+      LocalCustomerScreen(
         registrarInicialmente: registro,
         correoInicial: correoInicial,
         claveInicial: claveInicial,
@@ -459,6 +458,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 22),
                       RevealOnMount(
                         delay: const Duration(milliseconds: 90),
+                        duration: const Duration(milliseconds: 520),
+                        beginOffset: const Offset(0, .045),
                         child: _loginCard(),
                       ),
                       const SizedBox(height: 22),
@@ -474,6 +475,29 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  // Una transición breve, sin retrasar la autenticación ni alterar el diseño.
+  Route<T> _animatedAccessRoute<T>(Widget screen) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    return PageRouteBuilder<T>(
+      pageBuilder: (_, animation, secondaryAnimation) => screen,
+      transitionDuration: Duration(milliseconds: reduceMotion ? 0 : 420),
+      reverseTransitionDuration: Duration(milliseconds: reduceMotion ? 0 : 240),
+      transitionsBuilder: (_, animation, secondaryAnimation, child) {
+        if (reduceMotion) return child;
+        final eased = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+        return FadeTransition(
+          opacity: eased,
+          child: SlideTransition(
+            position: eased.drive(
+              Tween(begin: const Offset(0, .035), end: Offset.zero),
+            ),
+            child: child,
+          ),
+        );
+      },
     );
   }
 
@@ -700,8 +724,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         borderRadius: BorderRadius.circular(17),
                       ),
                     ),
-                    child: _loading
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: _loading
                         ? const SizedBox(
+                            key: ValueKey('login-loading'),
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(
@@ -710,6 +737,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           )
                         : const Row(
+                            key: ValueKey('login-ready'),
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(Icons.login_rounded, color: AppColors.gold),
@@ -724,6 +752,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ],
                           ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
