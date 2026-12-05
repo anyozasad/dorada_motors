@@ -115,9 +115,9 @@ class _AppRootState extends State<AppRoot> {
           title: const Text('Tienes cambios sin enviar'),
           content: Text(
             'Hay $total registro(s) guardados solo en este celular. '
-            'Puedes salir conservándolos en SQLite para tu próximo inicio '
+            'Puedes salir conservándolos para tu próximo inicio '
             'de sesión, o descartarlos definitivamente. '
-            'Ninguno se guardará en MySQL hasta recuperar la conexión.',
+            'Los cambios pendientes no se enviarán hasta que se sincronicen.',
           ),
           actions: [
             TextButton(
