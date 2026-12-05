@@ -101,10 +101,10 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
       final confirmada =
           await OfflineActions.reintentarOperacion(fila['clave'] as String);
       _aviso(confirmada
-          ? 'MySQL confirmó la operación.'
+          ? 'Operación confirmada.'
           : 'La operación cambió durante el envío. Se conserva la última versión.');
     } catch (e) {
-      _aviso('MySQL todavía no aceptó la operación: $e');
+      _aviso('No se pudo completar la operación: $e');
     } finally {
       await _cargar();
       if (mounted) setState(() => _enviando = false);
@@ -119,7 +119,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
         content: const Text(
           'Se eliminará este cambio pendiente del celular. '
           'No se deshará ningún cambio que el servidor ya haya recibido. '
-          'Si MySQL rechazó la operación, revisa primero el motivo.',
+          'Si el cambio fue rechazado, revisa primero el motivo.',
         ),
         actions: [
           TextButton(
@@ -154,7 +154,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
         title: Text(favorito
             ? 'Descartar favorito pendiente' : 'Descartar cambio del carrito'),
         content: const Text(
-          'Se cancelará únicamente el cambio local que no llegó a MySQL. '
+          'Se descartará únicamente el cambio pendiente que no fue confirmado. '
           'El servidor conservará su estado actual. '
           'No se eliminará ningún pedido o venta confirmada.',
         ),
@@ -252,7 +252,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
           IconButton(
             onPressed: _cargando ? null : _cargar,
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Actualizar datos locales',
+            tooltip: 'Actualizar estado',
           ),
         ],
       ),
@@ -281,7 +281,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                                       fontSize: 17, fontWeight: FontWeight.w900)),
                               const SizedBox(height: 7),
                               const Text(
-                                'Pendiente no significa guardado en MySQL. '
+                                'Los cambios pendientes todavía no están confirmados. '
                                 'Los cambios se envían cuando el servidor esté disponible. '
                                 'Una operación rechazada requiere revisión.',
                                 style: TextStyle(color: Colors.white70, fontSize: 12),
@@ -305,7 +305,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                                 fontSize: 16)),
                         const SizedBox(height: 6),
                         const Text(
-                          'Si MySQL rechaza un producto por stock, puedes '
+                          'Si un producto no tiene stock suficiente, puedes '
                           'corregir el carrito o descartar aquí su cambio local.',
                           style: TextStyle(color: AppColors.muted, fontSize: 12),
                         ),
