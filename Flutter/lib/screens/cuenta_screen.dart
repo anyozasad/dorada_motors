@@ -120,8 +120,8 @@ class _CuentaScreenState extends State<CuentaScreen> {
         email: datos['correo'] as String,
       );
       widget.onUpdated();
-      _avisar(guardado ? 'Datos actualizados en MySQL.'
-          : 'Datos guardados en SQLite. Se sincronizarán al reconectar.');
+      _avisar(guardado ? 'Datos personales actualizados correctamente.'
+          : 'Datos guardados. Actualización pendiente.');
     } catch (e) {
       _avisar(e.toString().replaceFirst('Exception: ', ''));
     } finally {
