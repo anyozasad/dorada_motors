@@ -2705,7 +2705,7 @@ select:focus-visible,textarea:focus-visible{
  <div class="top-title" id="topTitle">Dashboard</div>
  <div class="search"><span>⌕</span><input id="buscador" type="search" placeholder="Buscar en la sección actual..."><kbd>Ctrl K</kbd></div>
  <div class="top-actions">
-  <button type="button" class="icon-btn" id="refreshAllBtn" title="Actualizar datos desde MySQL" aria-label="Actualizar datos desde MySQL"><span aria-hidden="true">↻</span><span class="top-action-label">Actualizar</span></button>
+  <button type="button" class="icon-btn" id="refreshAllBtn" title="Actualizar información" aria-label="Actualizar información"><span aria-hidden="true">↻</span><span class="top-action-label">Actualizar</span></button>
   <div class="notify-wrap">
    <button type="button" class="icon-btn" id="notiBtn" title="Notificaciones" aria-label="Abrir notificaciones" aria-controls="notifyMenu" aria-expanded="false">🔔<span class="notification-count" id="notificationCount" <?= ($stockBajo+$pedidosPendientes+$totalSoportePendiente)>0 ? "" : "hidden" ?>><?= $stockBajo+$pedidosPendientes+$totalSoportePendiente ?></span></button>
    <div class="notify-menu" id="notifyMenu">
@@ -3791,7 +3791,7 @@ overlay?.addEventListener('click',cerrarMenu);
  // El hash del navegador se conserva, por eso el administrador vuelve al módulo actual.
 document.getElementById('refreshAllBtn')?.addEventListener('click',()=>{
   if(formularioAdminModificado &&
-     !window.confirm('Tienes datos sin guardar. ¿Descartarlos y actualizar desde MySQL?')) return;
+     !window.confirm('Tienes cambios sin guardar. ¿Descartarlos y actualizar los datos?')) return;
   const btn=document.getElementById('refreshAllBtn');
   if(btn){ btn.disabled=true; btn.setAttribute('aria-busy','true'); }
   window.location.reload();
