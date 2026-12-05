@@ -636,6 +636,18 @@ def probar_dashboard_admin(id_pedido, id_usuario, token, id_producto, stock_orig
                         **respaldo, "accesos_clientes": [{"hash": "no"}]}})
     assert rechazado["estado"] is False
     assert "acceso" in rechazado["mensaje"]
+    # No aceptar claves de autenticación escondidas dentro de filas.
+    for tabla, fila in [
+        ("clientes", {"id_usuario": 12, "hash": "robado"}),
+        ("productos", {"id_producto": 18, "datos": {"token": "secreto"}}),
+    ]:
+        respuesta_prohibida = api(
+            "admin_movil.php", method="POST", token=token_admin,
+            status=422, body={**copia, "respaldo": {
+                **respaldo, tabla: [fila]
+            }})
+        assert respuesta_prohibida["estado"] is False
+        assert "acceso" in respuesta_prohibida["mensaje"], respuesta_prohibida
     assert api("admin_movil.php", method="POST",
                token=token, status=401, body=copia)["estado"] is False
     print("OK: respaldo SQLite confirmado en MySQL, sin credenciales "
