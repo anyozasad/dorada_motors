@@ -180,12 +180,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Guardado sin internet'),
+          title: const Text('Borrador de pedido guardado'),
           content: const Text(
-            'Tu pedido se guardó en la base SQLite del celular, '
-            'pero todavía NO es una venta ni se ha enviado al administrador. '
-            'Cuando tengas conexión abre Perfil → Mis pedidos, revisa el total '
-            'y presiona «Confirmar y enviar». MySQL verificará precio y stock.',
+            'Tu solicitud quedó guardada como borrador en este teléfono. '
+            'Todavía no es una compra ni se ha enviado a la tienda. '
+            'Para confirmarla, abre Perfil → Mis pedidos y pulsa '
+            '«Confirmar y enviar». Se comprobarán el precio y las existencias.',
           ),
           actions: [FilledButton(
             onPressed: () => Navigator.pop(ctx),
@@ -710,7 +710,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   child: OutlinedButton.icon(
                     onPressed: _saving ? null : _guardarBorradorSinInternet,
                     icon: const Icon(Icons.save_outlined),
-                    label: const Text('Guardar borrador sin internet (SQLite)'),
+                    label: const Text('Guardar borrador'),
                   ),
                 ),
               const SizedBox(height: 10),
